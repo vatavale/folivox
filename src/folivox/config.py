@@ -11,6 +11,9 @@ Example::
     [runtime]                        # optional native C++ runtime (audio.cpp): auto | pytorch | native
     inference = "auto"
 
+    [output]
+    chapter_outbox = "~/Audiobooks/outbox"   # optional: each chapter written here as soon as it is rendered
+
     [llm.ollama]
     model = "gemma4:31b-it-qat"
 
@@ -98,6 +101,13 @@ def runtime(cli_value: str | None = None) -> str:
     if value not in RUNTIMES:
         raise ValueError(f"Unknown inference runtime {value!r}; choose one of {', '.join(RUNTIMES)}")
     return value
+
+
+def chapter_outbox(cli_value: str | Path | None = None) -> Path | None:
+    """Where a render writes each chapter as soon as it is done: CLI option > ``FOLIVOX_CHAPTER_OUTBOX`` >
+    ``[output] chapter_outbox`` in config; None (unset everywhere): chapters are not written."""
+    value = cli_value or os.environ.get("FOLIVOX_CHAPTER_OUTBOX", "").strip() or section("output").get("chapter_outbox")
+    return Path(str(value)).expanduser() if value else None
 
 
 def save_runtime(value: str) -> None:

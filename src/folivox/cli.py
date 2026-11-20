@@ -417,6 +417,10 @@ def render(
                                            show_default="from the book", help="Description / annotation."),
     work_dir: Path | None = typer.Option(None, "--work-dir", rich_help_panel=P_OUT, show_default="<output>.folivox",
                                          help="Cache and journal folder (makes runs resumable)."),
+    chapter_outbox: Path | None = typer.Option(None, "--chapter-outbox", rich_help_panel=P_OUT,
+                                               show_default="FOLIVOX_CHAPTER_OUTBOX, or [output] chapter_outbox",
+                                               help="Write each chapter here (<folder>/<book>/NNN - <title>.m4a, with "
+                                                    "book.json) as soon as it is rendered."),
     verbose: bool = typer.Option(False, "--verbose", rich_help_panel=P_OUT, help="Print every fragment."),
 ):
     """Render a book into an audiobook (m4b with chapters and cover)."""
@@ -476,7 +480,7 @@ def render(
     if markup_path:
         console.print(f"Markup: {markup_path.name}")
     opts = RenderOptions(output=output, pronounce=lexicon_files, markup=markup_path, expression_tags=expression_tags,
-                         voice_wav=voice_path, voice_text=voice_text, work_dir=work_dir,
+                         voice_wav=voice_path, voice_text=voice_text, work_dir=work_dir, chapter_outbox=chapter_outbox,
                          chapters=chapters, preview=preview, depth=depth, max_chars=max_chars, stress=stress.value,
                          lang=book.lang, speed=speed, device=device.value, threads=threads,
                          model_dir=str(model_dir) if model_dir else None, qa=qa,
