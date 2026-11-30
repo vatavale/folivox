@@ -206,6 +206,11 @@ def _version(name: str) -> str | None:
         return None
 
 
+def packages() -> dict:
+    """Installed versions of the packages that matter, read from their metadata (nothing is imported)."""
+    return {n: v for n in PACKAGES if (v := _version(n))}
+
+
 def ffmpeg_info() -> dict:
     from folivox.audio.assemble import FFmpegMissing, ffmpeg
 
@@ -352,7 +357,7 @@ def report(work_dir: Path | None = None) -> dict:
                      "python": sys.version.split()[0], "implementation": platform.python_implementation(),
                      "filesystem_encoding": sys.getfilesystemencoding(), "stdout_encoding": getattr(sys.stdout,
                                                                                                     "encoding", None)},
-        "packages": {n: v for n in PACKAGES if (v := _version(n))},
+        "packages": packages(),
         "ffmpeg": ffmpeg_info(),
         "devices": devices(),
         "hardware": hardware(),
