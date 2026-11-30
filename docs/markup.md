@@ -197,6 +197,15 @@ about one point. With an API model the cheap ones (Haiku, Luna) are already good
 and the most consistent; the local models are free and keep the book on your computer, at the price of mistakes in about
 one quotation in four on a hard text. The measuring tool is [tools/markup_eval](../tools/markup_eval/README.md).
 
+**Why is the larger local Gemma (`26b`) no better here, and what to pick for your language.** The table is for English
+only, where small models are at their best. For other languages the rule is the opposite: **the rarer the language, the
+larger the Gemma you want.** A small model has seen less of a less common language, so it follows dialogue worse and
+loses who is speaking; in our own tests above the 12B model marked English and Russian perfectly but fell to 3/15 on
+German, and the smallest builds worked only on English. So for Russian, German, Spanish and the rest, start from the
+largest Gemma your computer can run (`31b` on a Mac with enough memory). The `26b` row says only that on English prose
+it did not beat the 12B; its 91 seconds is a rough figure from one consumer graphics card while models were still
+downloading.
+
 **Claude through Anthropic's API** (`--llm anthropic`, `pip install 'folivox[anthropic]'`, key in
 `ANTHROPIC_API_KEY`, its `_FILE` form or the studio's keychain; `[llm.anthropic] model` and `effort` in
 `config.toml`, default `claude-opus-5-5` at effort `high`: on the markup benchmark `high` scored 0.7 lenient points
