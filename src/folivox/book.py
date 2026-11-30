@@ -104,6 +104,7 @@ class Book:
 
         language = languages.get(self.lang or "ru")
         out: list[Chapter] = []
+        intro_fallbacks = 0
 
         def visit(sec: Section, depth: int, pending_headings: list[str], pending_blocks: list[Block],
                   title_prefix: list[str]):
@@ -114,9 +115,12 @@ class Book:
                     blocks += _flatten_blocks(c)
                 if not blocks and not heads:
                     return
+                nonlocal intro_fallbacks
                 names = title_prefix + ([bare_number_title(sec.title, self.lang)] if sec.title else [])
                 title = ". ".join(names) if names else (
                     language.intro_label if not out else language.chapter_label.format(n=len(out) + 1))
+                if not names and not out:
+                    intro_fallbacks += 1
                 out.append(Chapter(title=title, blocks=blocks, headings=heads))
                 return
             first = True
@@ -133,6 +137,8 @@ class Book:
         for s in self.sections:
             if not s.is_empty() or s.title:
                 visit(s, 1, [], [], [])
+        if len(out) == 1 and intro_fallbacks and self.title:
+            out[0].title = self.title
         return out
 
 

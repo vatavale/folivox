@@ -158,3 +158,33 @@ def test_chapters_flatten_depth():
     assert bare_number_title("12") == "Глава 12"
     assert bare_number_title("XIV.") == "Глава XIV"
     assert bare_number_title("Эпилог") == "Эпилог"
+
+
+def test_single_untitled_chapter_takes_the_book_title():
+    from folivox.book import Block
+
+    b = Book(title="My Story", lang="en", sections=[Section(None, [Block(BlockKind.PARAGRAPH, "Once.")])])
+    assert [c.title for c in b.chapters()] == ["My Story"]
+
+
+def test_single_untitled_chapter_without_book_title_stays_introduction():
+    from folivox.book import Block
+
+    b = Book(lang="en", sections=[Section(None, [Block(BlockKind.PARAGRAPH, "Once.")])])
+    assert [c.title for c in b.chapters()] == ["Introduction"]
+
+
+def test_single_real_heading_keeps_its_title():
+    from folivox.book import Block
+
+    b = Book(title="My Story", lang="en", sections=[Section("Prologue", [Block(BlockKind.PARAGRAPH, "Once.")])])
+    assert [c.title for c in b.chapters()] == ["Prologue"]
+
+
+def test_untitled_opening_before_real_chapters_keeps_introduction():
+    from folivox.book import Block
+
+    p = BlockKind.PARAGRAPH
+    b = Book(title="My Story", lang="en", sections=[
+        Section(None, [Block(p, "Preface text.")]), Section("One", [Block(p, "a")])])
+    assert [c.title for c in b.chapters()] == ["Introduction", "One"]
