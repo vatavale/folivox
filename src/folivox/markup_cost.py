@@ -110,6 +110,19 @@ def is_local(provider: str) -> bool:
         return False
 
 
+def caches_prompts(provider: str) -> bool:
+    """Whether the provider marks the stable start of the markup's prompts for its prompt cache (Anthropic's does)."""
+    import importlib
+
+    from folivox.llm import LLMS
+
+    try:
+        module, _, attr = LLMS.get(provider).target.partition(":")
+        return bool(getattr(getattr(importlib.import_module(module), attr), "caches_prompts", False))
+    except Exception:  # noqa: BLE001 — an unknown name or a plugin that will not load: no cache to count on
+        return False
+
+
 def price_of(provider: str, model: str) -> Price | None:
     """The price of ``model`` through ``provider``: free on this computer, else ``price_in`` / ``price_out`` from
     ``[llm.<provider>]`` in config.toml, else the list price of a well-known model; None when it is not known."""
@@ -232,7 +245,9 @@ class Estimate:
     analyse_calls: int = 0
     annotate_calls: int = 0
     extra_calls: int = 0
-    input_tokens: int = 0
+    input_tokens: int = 0  # every prompt token, those read from or written to the provider's cache included
+    cache_read_tokens: int = 0  # of input_tokens: the stable start of a prompt, read from the provider's cache
+    cache_write_tokens: int = 0  # of input_tokens: the same, the first time it is sent
     output_tokens: int = 0  # likely
     output_tokens_max: int = 0  # if the model reasons at length before every answer
     price: Price | None = None
@@ -244,18 +259,24 @@ class Estimate:
     def calls(self) -> int:
         return self.analyse_calls + self.annotate_calls + self.extra_calls
 
+    def _usage(self, output: int) -> Usage:
+        cached = self.cache_read_tokens + self.cache_write_tokens
+        return Usage(input=max(0, self.input_tokens - cached), output=output, cache_read=self.cache_read_tokens,
+                     cache_write=self.cache_write_tokens)
+
     @property
     def usd(self) -> float | None:
-        return self.price.usd(Usage(input=self.input_tokens, output=self.output_tokens)) if self.price else None
+        return self.price.usd(self._usage(self.output_tokens)) if self.price else None
 
     @property
     def usd_max(self) -> float | None:
-        return self.price.usd(Usage(input=self.input_tokens, output=self.output_tokens_max)) if self.price else None
+        return self.price.usd(self._usage(self.output_tokens_max)) if self.price else None
 
     def to_dict(self) -> dict:
         return {"provider": self.provider, "model": self.model, "calls": self.calls,
                 "analyse_calls": self.analyse_calls, "annotate_calls": self.annotate_calls,
                 "extra_calls": self.extra_calls, "input_tokens": self.input_tokens,
+                "cache_read_tokens": self.cache_read_tokens, "cache_write_tokens": self.cache_write_tokens,
                 "output_tokens": self.output_tokens, "output_tokens_max": self.output_tokens_max,
                 "free": bool(self.price and self.price.free), "price_known": self.price is not None,
                 "price_source": self.price.source if self.price else "",
@@ -314,35 +335,69 @@ def _parts_reply(blocks: list[tuple[int, str]]) -> int:
     return n
 
 
+def _starts(system: str, prompt: str) -> list[str]:
+    """The starts of a prompt a caching provider keeps: the system text and the blocks up to each breakpoint."""
+    out, start = [], system
+    for text, breakpoint in getattr(prompt, "blocks", ()):
+        start += text
+        if breakpoint:
+            out.append(start)
+    return out
+
+
 def estimate(chapters: list, lang: str, bible, price: Price | None, *, analyse: list | None = None,
              annotate: list | None = None, extra_calls: int = 0, expression_tags: bool = False,
-             method: str | None = None, model: str = "", provider: str = "") -> Estimate:
+             method: str | None = None, model: str = "", provider: str = "",
+             caches: bool | None = None) -> Estimate:
     """Tokens and USD of a run that sends the ``analyse`` and ``annotate`` windows (from :func:`analyse_windows` /
-    :func:`annotate_windows`) and ``extra_calls`` short second-look calls, built as the passes build them."""
+    :func:`annotate_windows`) and ``extra_calls`` short second-look calls, built as the passes build them.
+
+    ``caches`` (unset: whether ``provider`` does, :func:`caches_prompts`): the provider caches the start of each
+    prompt up to a breakpoint, so the marking calls carry every speaker (as the passes send them to such a provider)
+    and a start already sent is counted as read from the cache, a new one as written to it."""
     import os
 
     from folivox import markup_llm as ml
 
+    if caches is None:
+        caches = caches_prompts(provider)
     est = Estimate(price=price, model=model, provider=provider)
     sized = _stand_ins(bible)
     person = bible.narration or "third"
+    seen: set[str] = set()  # the cached starts sent so far
+    cached = [0, 0]  # prompt characters read from the cache, written to it
+
+    def sent(system: str, prompt: str) -> int:
+        """Characters of one call; with a caching provider, its cached start is counted as read or written."""
+        if caches:
+            read = write = 0
+            for start in _starts(system, prompt):
+                if start in seen:
+                    read = len(start)
+                else:
+                    seen.add(start)
+                    write = len(start) - read
+            cached[0] += read
+            cached[1] += write
+        return len(system) + len(prompt)
+
     in_chars = reply_chars = 0
     for w in analyse or []:
         text = w.text()
-        prompt = ml.ANALYSE_PROMPT.format(lang=ml.LANG_NAMES.get(lang, lang), hints=ml.QUOTE_HINTS,
-                                          known=ml._known(sized, ml.relevant_for(sized, text, [])), text=text)
-        in_chars += len(ml.ANALYSE_SYSTEM) + len(prompt)
+        prompt = ml.analyse_prompt(lang=ml.LANG_NAMES.get(lang, lang), hints=ml.QUOTE_HINTS,
+                                   known=ml._known(sized, ml.relevant_for(sized, text, [])), text=text)
+        in_chars += sent(ml.ANALYSE_SYSTEM, prompt)
         reply_chars += int(len(text) * ANALYSE_REPLY_SHARE)
         est.analyse_calls += 1
     method = method or os.environ.get("FOLIVOX_MARKUP_METHOD", "parts")
     by_parts = method == "parts" and not expression_tags
     others = ml.other_languages(chapters, lang) if by_parts and annotate else []
     tag_list = ml._tag_list() if expression_tags else ""
-    mark_in = mark_reply = 0
+    mark_in = mark_reply = mark_cached = 0
     prev: list[str] = []
     for w in annotate or []:
         text = w.text()
-        speakers = ml._speakers_json(sized, ml.relevant_for(sized, text, []))
+        speakers = ml._speakers_json(sized, ml.speakers_for(sized, text, [], caches))
         recent = ("Context, the previous paragraphs and who spoke them:\n" + "\n".join(prev[-4:]) + "\n"
                   if prev else "")
         if by_parts:
@@ -350,14 +405,15 @@ def estimate(chapters: list, lang: str, bible, price: Price | None, *, analyse: 
                                      recent=recent, text=ml.parts_text(w.blocks))
             system, reply = ml.PARTS_SYSTEM, _parts_reply(w.blocks)
         else:
-            prompt = ml.ANNOTATE_PROMPT.format(
+            prompt = ml.annotate_prompt(
                 lang=ml.LANG_NAMES.get(lang, lang), hints=ml.QUOTE_HINTS, person=person, speakers=speakers,
                 recent=recent, text=text,
                 expression=ml.EXPRESSION_RULES.format(tags=tag_list) if expression_tags else "")
             system = ml.ANNOTATE_SYSTEM
             reply = 60 + sum(len(t) + 40 for _b, t in w.blocks if ml.SPEECH_MARKS.search(t))
-        mark_in += len(system) + len(prompt)
+        mark_in += sent(system, prompt)
         mark_reply += reply
+        mark_cached = len((_starts(system, prompt) or [""])[-1])  # the start up to its last breakpoint
         prev = [f"{t[:140]} -> Character" for _b, t in w.blocks if ml.SPEECH_MARKS.search(t)][-4:] or prev
         est.annotate_calls += 1
     in_chars += mark_in
@@ -365,10 +421,16 @@ def estimate(chapters: list, lang: str, bible, price: Price | None, *, analyse: 
     if extra_calls:  # each about a quarter of an average marking call
         per_in = (mark_in / est.annotate_calls) if est.annotate_calls else ml.WINDOW_CHARS
         per_reply = (mark_reply / est.annotate_calls) if est.annotate_calls else 400
-        in_chars += int(extra_calls * per_in * SHORT_CALL)
+        if caches and mark_cached:  # the whole start of a marking call, read from the cache, then a quarter of the rest
+            in_chars += int(extra_calls * (mark_cached + (per_in - mark_cached) * SHORT_CALL))
+            cached[0] += extra_calls * mark_cached
+        else:
+            in_chars += int(extra_calls * per_in * SHORT_CALL)
         reply_chars += int(extra_calls * per_reply * SHORT_CALL)
         est.extra_calls = extra_calls
     est.input_tokens = math.ceil(in_chars / CHARS_PER_TOKEN)
+    est.cache_read_tokens = math.ceil(cached[0] / CHARS_PER_TOKEN)
+    est.cache_write_tokens = math.ceil(cached[1] / CHARS_PER_TOKEN)
     reply_tokens = reply_chars / CHARS_PER_TOKEN
     est.output_tokens = math.ceil(reply_tokens * THINKING_LIKELY)
     est.output_tokens_max = math.ceil(reply_tokens * THINKING_MAX)
@@ -379,7 +441,8 @@ def describe(e: Estimate) -> str:
     """One line for the CLI: calls, tokens and USD (or why the USD is missing)."""
     calls = (f"{e.calls} calls ({e.analyse_calls} reading the characters, {e.annotate_calls} marking"
              + (f", {e.extra_calls} second looks" if e.extra_calls else "") + ")")
-    tokens = (f"≈ {e.input_tokens:,} tokens in, {e.output_tokens:,} out "
+    read = f" ({e.cache_read_tokens:,} of them read from the provider's cache)" if e.cache_read_tokens else ""
+    tokens = (f"≈ {e.input_tokens:,} tokens in{read}, {e.output_tokens:,} out "
               f"(up to {e.output_tokens_max:,} if the model reasons at length)")
     if e.price is not None and e.price.free:
         return f"{calls}, {tokens}: runs on this computer, free."
