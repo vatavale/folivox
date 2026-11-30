@@ -1,5 +1,51 @@
 [
  {
+  "version": "0.1.0.377",
+  "date": "2026-11-30",
+  "items": [
+   {
+    "type": "new",
+    "text": "Marking speakers with a paid language model now shows what it will cost before it starts (CLI: --estimate; the studio shows the price next to the time), and you can set a Spending cap (CLI: --max-cost, studio: Spending cap, $). The run stops cleanly before the cap and carries on where it stopped when you run it again."
+   },
+   {
+    "type": "new",
+    "text": "Claude through Anthropic's own API for marking speakers: --llm anthropic (pip install 'folivox[anthropic]', key in ANTHROPIC_API_KEY, included in the Docker images). It uses prompt caching and an effort setting ([llm.anthropic] effort, high unless set)."
+   },
+   {
+    "type": "new",
+    "text": "OpenAI-compatible language models now get the temperature Folivox asks for, and [llm.openai] accepts temperature and reasoning_effort. A model that takes only its default temperature is asked without one."
+   },
+   {
+    "type": "new",
+    "text": "FOLIVOX_NATIVE_THREADS sets the CPU threads of every native engine server. Drama 3 with part of the model on the CPU renders much faster with more than the default 4."
+   },
+   {
+    "type": "new",
+    "text": "A book rendered with a Fish engine now ends its comment tag (Audiobookshelf's description) with \"Built with Fish Audio\", as the Fish licences ask."
+   },
+   {
+    "type": "fix",
+    "text": "Marking speakers: a model reply that left out paragraphs with speech was accepted and saved, so those paragraphs were read by the narrator. It is now asked again, and what it still leaves out is put on the review list and counted in the summary, which also tells paragraphs answered as narration from paragraphs that were missed."
+   },
+   {
+    "type": "fix",
+    "text": "Marking speakers in a book with more than 15 speakers: a speaker found late could be read in another character's voice, and a first-person narrator listed as \"Narrator\" took a speaker id of his own. Now nobody shares a voice that belongs to one character, the narrator stays the narrator, and the shared voices are named Other men and Other women."
+   },
+   {
+    "type": "fix",
+    "text": "Marking speakers: two characters who share a first name (Robert Cohn and Robert Prentiss) were joined into one and read in one voice. They stay two people."
+   },
+   {
+    "type": "fix",
+    "text": "Studio: picking CosyVoice 3 could still render with the Fish engine set in FOLIVOX_TTS or config.toml. The engine you pick is now the one that renders."
+   },
+   {
+    "type": "fix",
+    "text": "Windows: a book description with several lines was cut at its first line in the m4b."
+   }
+  ]
+ },
+ {
   "version": "0.1.0.351",
   "date": "2026-11-16",
   "items": [

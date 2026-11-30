@@ -174,6 +174,29 @@ and Spanish (0/15); `e4b` handled all four languages (9-12/15) but the same Engl
 12/15 on the next run, and an unreliable result is worse than a slow one. A speaker tag with a missing bar
 (`<|speaker:1>`) is understood, and a paragraph that starts with a dialogue dash with no space after it (Spanish «—¿Vas?») counts as speech.
 
+**Which model, how accurate, what it costs.** The test above uses short made-up texts, which are easy. A harder one: three
+excerpts of real English novels (*Pride and Prejudice*, *The Sign of the Four*, *The Sun Also Rises*; 610 quotations that
+people labelled with their speaker, from the [PDNC corpus](https://github.com/Priya22/project-dialogism-novel-corpus)),
+two runs per model, scored by how many quotations went to the right character:
+
+| Model | Right speaker, mean (range between the two runs) | Cost of a 500,000-character book | Time per 10,000 characters |
+|---|---|---|---|
+| `claude-opus-5-5` | 97% (97-98) | about $7.00 | 37 s |
+| `claude-sonnet-5-5` | 94% (91-96) | about $3.00 | 22 s |
+| `gpt-6.2-astra` | 94% (89-99) | about $9.70 | 44 s |
+| `claude-haiku-5-5` | 91% (90-92) | about $0.30 | 41 s |
+| `gpt-6-luna` | 89% (85-94) | about $0.22 | 64 s |
+| `gpt-6.2-sol` | 85% (77-93) | about $2.60 | 51 s |
+| `gemma4:12b-it-qat` (local) | 75% (74-76) | free | 44 s |
+| `gemma4:26b-a4b-it-qat` (local) | 72% (68-76) | free | 91 s |
+
+Read it as a guide, not a promise: three excerpts of nineteenth- and early twentieth-century English prose, prices as
+of 20 November 2026 (they change; `--estimate` shows what your book would cost today), and the same model can score
+several points differently from one run to the next, most of all on a book told in the first person. `--best` adds
+about one point. With an API model the cheap ones (Haiku, Luna) are already good value; Opus is the most accurate
+and the most consistent; the local models are free and keep the book on your computer, at the price of mistakes in about
+one quotation in four on a hard text. The measuring tool is [tools/markup_eval](../tools/markup_eval/README.md).
+
 **Claude through Anthropic's API** (`--llm anthropic`, `pip install 'folivox[anthropic]'`, key in
 `ANTHROPIC_API_KEY`, its `_FILE` form or the studio's keychain; `[llm.anthropic] model` and `effort` in
 `config.toml`, default `claude-opus-5-5` at effort `high`: on the markup benchmark `high` scored 0.7 lenient points
