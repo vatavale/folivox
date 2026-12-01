@@ -1,0 +1,88 @@
+"""Expressive tags: QA, tag text limits, bracketed book text, inline tags, the per-engine tag table.
+
+Inputs are the observed outputs of the 2026-12-01 spike (tools/perf/tags/expressive_tags_spike.py),
+public-domain text from Alice's Adventures in Wonderland.
+"""
+from __future__ import annotations
+
+from pathlib import Path
+
+import numpy as np
+
+ALICE = "Alice was beginning to get very tired of sitting by her sister on the bank, and of having nothing to do."
+# what Whisper heard from CosyVoice 3 given "[whisper] " + ALICE (spike run cv, seed 11)
+HEARD_PLAIN = "Alice was beginning to get very tired of sitting by her sister on the bank and of having nothing to do."
+HEARD_WHISPER = "Whisper, " + HEARD_PLAIN
+
+
+class _Synth:
+    def __init__(self, audio, sample_rate):
+        self.audio, self.sample_rate, self.seconds = audio, sample_rate, 0.0
+
+
+class _Engine:
+    sample_rate = 1000
+    local = True
+
+
+class _Says:
+    """Stub engine: every take is heard as ``heard`` (tone of a natural length for it)."""
+
+    engine = _Engine()
+
+    def __init__(self, heard: str):
+        self.heard, self.calls = heard, []
+
+    def synthesize(self, key, text, seed, speed=1.0):
+        self.calls.append(text)
+        n = int(len(self.heard) * 0.065 * 1000)
+        return _Synth((0.5 * np.sin(np.arange(n) / 3)).astype(np.float32), 1000)
+
+
+class _Hears:
+    def __init__(self, synth):
+        self.synth = synth
+
+    def transcribe(self, audio, sr):
+        return self.synth.heard
+
+
+def _take(heard: str, text: str):
+    from folivox.pipeline import RenderOptions, _best_take
+    from folivox.qa import threshold_for
+
+    synth = _Says(heard)
+    opts = RenderOptions(output=Path("x.m4b"), voice_wav=Path("v.wav"), max_takes=2, lang="en")
+    sc, _audio, _hyp, attempts = _best_take(synth, _Hears(synth), opts, "k", text, ALICE)
+    return sc, threshold_for(ALICE, opts.qa_threshold, "en"), attempts
+
+
+def test_a_take_that_reads_its_tag_aloud_fails_qa():
+    sc, limit, attempts = _take(HEARD_WHISPER, "[whisper] " + ALICE)
+    assert sc > limit
+    assert len(attempts) == 2  # retaken, as any failed take is
+    sc, limit, _ = _take(HEARD_PLAIN, "[whisper] " + ALICE)
+    assert sc <= limit  # the same take passes when its tag is not heard
+
+
+def test_a_word_of_the_book_that_looks_like_the_tag_is_not_a_tag_read_aloud():
+    from folivox.qa import tags_read_aloud
+
+    text = "[whisper] She heard a whisper in the hall."
+    assert tags_read_aloud(text, "She heard a whisper in the hall.", "She heard a whisper in the hall.", "en") == []
+
+
+def test_a_multi_word_tag_cut_by_the_server_is_caught():
+    from folivox.qa import tags_read_aloud
+
+    # Fish S2, spike case g-default: the server cut "[whisper in small voice]" and read part of it
+    text = "and she hoped they would remember [whisper in small voice] her saucer of milk at tea time"
+    source = "and she hoped they would remember her saucer of milk at tea time"
+    heard = "and she hoped they would remember Small Voice, her saucer of milk at tea time"
+    assert tags_read_aloud(text, source, heard, "en") == ["small", "voice"]
+
+
+def test_phoneme_markup_of_a_pronunciation_is_not_a_tag():
+    from folivox.qa import tags_read_aloud
+
+    assert tags_read_aloud("Say [T AH0] now.", "Say now.", "Say tah now.", "en") == []

@@ -407,7 +407,7 @@ def _best_take(prefetch, asr, opts: RenderOptions, key: str, text: str, source: 
     Returns (score, audio, asr_text, per-attempt scores). ``fragment_lang`` is the fragment's language when it is
     not the book's: the engine is told, and the check uses that language (recogniser, canonical form, split).
     """
-    from folivox.qa import score, threshold_for
+    from folivox.qa import TAG_READ_ALOUD, score, tags_read_aloud, threshold_for
     from folivox.text.chunk import sentences
     from folivox.text.stress import strip_marks
 
@@ -436,6 +436,10 @@ def _best_take(prefetch, asr, opts: RenderOptions, key: str, text: str, source: 
                 spoken = {"language": fragment_lang} if fragment_lang else {}
                 hyp = asr.transcribe(audio, syn.sample_rate, **spoken) if dur > 0.05 else ""
                 sc = score(source, hyp, dur, lang)
+                spoken_tags = tags_read_aloud(text, source, hyp, lang)
+                if spoken_tags:
+                    events.warning(f"A take read its expression tag aloud ({', '.join(spoken_tags)})")
+                    sc += TAG_READ_ALOUD
             except Exception as e:  # noqa: BLE001 — a failed check must not lose an hour of synthesis
                 events.warning(f"Speech recognition failed for one fragment ({e}); keeping it unchecked")
                 hyp = sc = None
