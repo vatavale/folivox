@@ -37,7 +37,8 @@ MAX_SPEAKERS = 16
 VERSION = 1
 SPEAKER_TAG = re.compile(r"<\|speaker:(\d{1,2})\|>")
 LANG_TAG = re.compile(r"<\|lang:([A-Za-z]{2,3}|-)\|>")
-TAG = re.compile(r"\[([^\[\]\n<>|]{1,40})\]")
+MAX_TAG_CHARS = 80  # Fish S2 takes free-form directions; "[speaking slowly and sadly, almost in tears]" is 44
+TAG = re.compile(rf"\[([^\[\]\n<>|]{{1,{MAX_TAG_CHARS}}})\]")
 TAGS_FILE = Path(__file__).with_name("tts") / "expression_tags.json"
 
 

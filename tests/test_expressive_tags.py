@@ -8,6 +8,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import numpy as np
+import pytest
 
 ALICE = "Alice was beginning to get very tired of sitting by her sister on the bank, and of having nothing to do."
 # what Whisper heard from CosyVoice 3 given "[whisper] " + ALICE (spike run cv, seed 11)
@@ -86,3 +87,18 @@ def test_phoneme_markup_of_a_pronunciation_is_not_a_tag():
     from folivox.qa import tags_read_aloud
 
     assert tags_read_aloud("Say [T AH0] now.", "Say now.", "Say tah now.", "en") == []
+
+
+# ---- tag text --------------------------------------------------------------------------------------------------
+
+SAD = "[speaking slowly and sadly, almost in tears]"  # an S2 free-form tag from the spike: 44 characters
+
+
+def test_a_long_free_form_tag_imports_from_the_text_form():
+    from folivox import markup as mk
+
+    spans, marks = mk.parse_block(f"{SAD} {ALICE}", ALICE)
+    assert spans == [mk.Span(-1, 0, len(ALICE), 0, ("speaking slowly and sadly, almost in tears",))]
+    assert marks == []
+    with pytest.raises(mk.MarkupError):  # a tag longer than 80 characters is still refused
+        mk.parse_block(f"[{'x' * 81}] {ALICE}", ALICE)
