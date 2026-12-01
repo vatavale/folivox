@@ -135,7 +135,7 @@ def test_a_fish_fragment_no_longer_carries_book_brackets_as_a_direction():
 DOOR = "Alice opened the door, and there, to her great surprise, stood the White Rabbit with a pair of gloves."
 
 
-def _plan(text: str, marks: list[tuple[str, str]], tags: bool = True):
+def _plan(text: str, marks: list[tuple[str, str]], tags: bool = True, ctx=None):
     from folivox.book import Block, BlockKind, Chapter
     from folivox.markup import Markup
     from folivox.text.chunk import ChunkOptions, MarkupContext, plan_chapter
@@ -145,7 +145,7 @@ def _plan(text: str, marks: list[tuple[str, str]], tags: bool = True):
         mk.add_mark(0, 0, text.index(word), tag)
     ch = Chapter("", [Block(BlockKind.PARAGRAPH, text)])
     return plan_chapter(ch, ChunkOptions(lang="en", local_engine=False, speak_headings=False),
-                        MarkupContext(mk, 0, tags))
+                        ctx(mk) if ctx else MarkupContext(mk, 0, tags))
 
 
 def test_an_inline_tag_stays_inside_its_sentence():
@@ -209,3 +209,50 @@ def test_a_split_fragment_checks_each_half_without_its_tags():
                                             "the river. She sighed.")
     assert hyp.endswith("She sighed.")
     assert len(attempts) == 4  # two failed whole takes, then each half passes at once (its check text has no tag)
+
+
+# ---- the per-engine tag table ----------------------------------------------------------------------------------
+
+FREE = "speaking slowly and sadly, almost in tears"
+
+
+@pytest.mark.parametrize(("engine", "tag", "out"), [
+    ("fish-s2", "whisper", "[whisper]"), ("fish-s2", FREE, f"[{FREE}]"), ("fish", "laughing", "[laughing]"),
+    ("fish-drama3", "laughing", "[laughs]"), ("fish-drama3", "sigh", "[sighs]"),
+    ("fish-drama3", "whisper", "[whisper]"), ("fish-drama3", FREE, ""),
+    ("cosyvoice3", "laughing", "[laughter]"), ("cosyvoice3", "chuckle", "[laughter]"),
+    ("cosyvoice3", "sighs", "[sigh]"),
+    ("cosyvoice3", "breath", "[breath]"), ("cosyvoice3", "emphasis", "<strong>"), ("cosyvoice3", "whisper", ""),
+    ("cosyvoice3", "pause", ""), ("cosyvoice3", FREE, ""),
+    ("openai", "laughing", ""), ("elevenlabs", "sigh", ""),
+])
+def test_each_engine_gets_its_own_spelling_of_a_tag_or_nothing(engine, tag, out):
+    from folivox.tts import tags
+
+    assert tags.render(engine, tag) == out
+
+
+SERPENT = "I'm not a serpent, said Alice indignantly. Let me alone!"
+
+
+def test_cosyvoice_gets_only_its_own_tokens_and_nothing_it_would_read_aloud():
+    from folivox.text.chunk import MarkupContext
+
+    plain = _plan(SERPENT, [])[0].text
+    chunks = _plan(SERPENT, [("not", "emphasis"), ("said", "whisper"), ("Let", "laughing")],
+                   ctx=lambda mk: MarkupContext(mk, 0, True, "cosyvoice3"))
+    want = plain.replace("not", "<strong>not</strong>", 1).replace("Let", "[laughter] Let")
+    assert [c.text for c in chunks] == [want]
+    assert chunks[0].source == plain
+    assert chunks[0].markup == "<strong>[laughter]"
+
+
+def test_a_render_tells_the_planner_its_engine():
+    from folivox.markup import Markup
+    from folivox.pipeline import RenderOptions, tag_context
+
+    opts = RenderOptions(output=Path("x.m4b"), tts="cosyvoice3")
+    ctx = tag_context(Markup(), 0, opts)
+    assert ctx.tags and ctx.engine == "cosyvoice3"  # before: CosyVoice 3 got no tags at all
+    assert not tag_context(Markup(), 0, RenderOptions(output=Path("x.m4b"), tts="openai")).tags
+

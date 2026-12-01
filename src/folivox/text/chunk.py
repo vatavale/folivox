@@ -86,6 +86,7 @@ class MarkupContext:
     markup: object  # folivox.markup.Markup
     chapter: int
     tags: bool  # the engine understands expression tags; otherwise they are dropped
+    engine: str = ""  # the engine reading: each tag is written in its spelling (folivox.tts.tags); "" = as written
 
 
 _CLAUSE_SPLIT = re.compile(r"(?<=[,;:])\s+|\s+(?=—\s)|(?<=[，；：、])")
@@ -230,8 +231,11 @@ def fragment_lang(seg, opts: ChunkOptions) -> str:
 def _render_tag(ctx: MarkupContext, tag: str) -> str:
     """The text an engine is given for one expression tag; "" when it is dropped."""
     from folivox.markup import norm_tag
+    from folivox.tts import tags
 
-    return f"[{norm_tag(tag)}]" if ctx.tags and ctx.markup.expression_tags else ""
+    if not (ctx.tags and ctx.markup.expression_tags):
+        return ""
+    return tags.render(ctx.engine, tag) if ctx.engine else f"[{norm_tag(tag)}]"
 
 
 def _with_inline(text: str, marks, ctx: MarkupContext, inline: dict[str, str]) -> str:
@@ -254,13 +258,22 @@ def _resolve_inline(tts: str, source: str, inline: dict[str, str]) -> tuple[str,
     tags written (for the fragment's cache key)."""
     if not _INLINE.search(tts) and not _INLINE.search(source):
         return tts, source, ""
+    from folivox.tts.tags import STRONG
+
     written: list[str] = []
+
+    def strong(m: re.Match) -> str:  # CosyVoice 3's emphasis wraps the word after it
+        written.append(STRONG)
+        return f"<strong>{m.group(1)}</strong>"
 
     def put(m: re.Match) -> str:
         tag = inline.get(m.group(0), "")
         written.append(tag)
         return f"{tag} " if tag else ""
 
+    strong_marks = "".join(ch for ch, tag in inline.items() if tag == STRONG)
+    if strong_marks:
+        tts = re.sub(f"[{strong_marks}]" + r"(\w[\w'’-]*)", strong, tts)
     tts = re.sub(r" {2,}", " ", _INLINE.sub(put, tts)).strip()
     source = re.sub(r" {2,}", " ", _INLINE.sub("", source)).strip()
     return tts, source, "".join(written)
@@ -270,8 +283,10 @@ def _plan_segments(raw, segs, ctx, end_pause, opts, normalize, dialogue, p, inli
     """One block read by several speakers (or with tags): every segment is packed on its own, so a fragment
     never mixes two voices. A segment's own tags go in front of its first fragment; inline tags stay where they are,
     inside their sentence."""
-    def tag_text(seg) -> str:
-        return "".join(_render_tag(ctx, t) for t in seg.tags)
+    from folivox.tts.tags import STRONG
+
+    def tag_text(seg) -> str:  # emphasis is for one word: it is not a delivery tag of a whole passage
+        return "".join(r for t in seg.tags if (r := _render_tag(ctx, t)) and r != STRONG)
 
     pieces, carry = [], ""
     for seg in segs:
