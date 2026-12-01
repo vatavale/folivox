@@ -90,12 +90,45 @@ class MarkupContext:
 
 _CLAUSE_SPLIT = re.compile(r"(?<=[,;:])\s+|\s+(?=—\s)|(?<=[，；：、])")
 
+# An inline expression tag travels through normalising, sentence splitting and packing as one private-use character
+# glued to the word it comes before (the rules would otherwise read "[emphasis]" as words), and becomes the engine's
+# tag text once the fragment is final.
+_INLINE_FIRST, _INLINE_LAST = 0xE100, 0xE8FF
+_INLINE = re.compile(f"[{chr(_INLINE_FIRST)}-{chr(_INLINE_LAST)}]")
+
 
 def sentences(text: str, lang: str = "ru") -> list[str]:
     """Sentences of the language module, re-joined where a dialogue attribution was split off.
 
-    «Ты куда? — спросила соседка.» stays one sentence.
+    «Ты куда? — спросила соседка.» stays one sentence. An inline tag's character does not hide a sentence end: the
+    text is split without them and each goes back in front of its word.
     """
+    if not _INLINE.search(text):
+        return _sentences(text, lang)
+    plain = _INLINE.sub("", text)
+    held: list[tuple[int, str]] = []  # (index in plain of the character it comes before, tag character)
+    k = 0
+    for ch in text:
+        if _INLINE.match(ch):
+            held.append((k, ch))
+        else:
+            k += 1
+    parts = _sentences(plain, lang)
+    out: list[str] = []
+    cur = 0
+    for n, s in enumerate(parts):
+        start = plain.find(s, cur)
+        if start < 0:  # the rules re-joined the text differently: split it as it is
+            return _sentences(text, lang)
+        end = len(plain) + 1 if n == len(parts) - 1 else start + len(s)
+        for off, ch in sorted(((max(0, i - start), ch) for i, ch in held if cur <= i < end), reverse=True):
+            s = s[:off] + ch + s[off:]
+        out.append(s)
+        cur = end
+    return out
+
+
+def _sentences(text: str, lang: str) -> list[str]:
     language = languages.get(lang)
     out: list[str] = []
     for s in language.sentences(text):
@@ -194,18 +227,57 @@ def fragment_lang(seg, opts: ChunkOptions) -> str:
     return lang
 
 
-def _plan_segments(raw, segs, ctx, end_pause, opts, normalize, dialogue, p) -> None:
-    """One block read by several speakers (or with tags): every segment is packed on its own, so a fragment
-    never mixes two voices. Tags go in front of the first fragment of their segment."""
+def _render_tag(ctx: MarkupContext, tag: str) -> str:
+    """The text an engine is given for one expression tag; "" when it is dropped."""
     from folivox.markup import norm_tag
 
+    return f"[{norm_tag(tag)}]" if ctx.tags and ctx.markup.expression_tags else ""
+
+
+def _with_inline(text: str, marks, ctx: MarkupContext, inline: dict[str, str]) -> str:
+    """``text`` with a placeholder character for each inline tag the engine takes, in front of the word after it
+    (spaces and dialogue dashes at the mark are skipped, so the tag never parts from its word)."""
+    for off, tag in sorted(marks, reverse=True):
+        rendered = _render_tag(ctx, tag)
+        if not rendered:
+            continue
+        while off < len(text) and (text[off].isspace() or text[off] in "—–―"):
+            off += 1
+        ch = chr(_INLINE_FIRST + len(inline) % (_INLINE_LAST - _INLINE_FIRST + 1))
+        inline[ch] = rendered
+        text = text[:off] + ch + text[off:]
+    return text
+
+
+def _resolve_inline(tts: str, source: str, inline: dict[str, str]) -> tuple[str, str, str]:
+    """The fragment with its placeholders turned into the engine's tag text, the check text without them, and the
+    tags written (for the fragment's cache key)."""
+    if not _INLINE.search(tts) and not _INLINE.search(source):
+        return tts, source, ""
+    written: list[str] = []
+
+    def put(m: re.Match) -> str:
+        tag = inline.get(m.group(0), "")
+        written.append(tag)
+        return f"{tag} " if tag else ""
+
+    tts = re.sub(r" {2,}", " ", _INLINE.sub(put, tts)).strip()
+    source = re.sub(r" {2,}", " ", _INLINE.sub("", source)).strip()
+    return tts, source, "".join(written)
+
+
+def _plan_segments(raw, segs, ctx, end_pause, opts, normalize, dialogue, p, inline) -> None:
+    """One block read by several speakers (or with tags): every segment is packed on its own, so a fragment
+    never mixes two voices. A segment's own tags go in front of its first fragment; inline tags stay where they are,
+    inside their sentence."""
     def tag_text(seg) -> str:
-        return "".join(f"[{norm_tag(t)}]" for t in seg.tags) if ctx.tags and ctx.markup.expression_tags else ""
+        return "".join(_render_tag(ctx, t) for t in seg.tags)
 
     pieces, carry = [], ""
     for seg in segs:
-        if has_speech(seg.text):
-            edge_trimmed = seg.text.strip().strip("—–―").strip()  # dialogue dashes at the edges are not read
+        seg_text = _with_inline(seg.text, seg.marks, ctx, inline) if seg.marks else seg.text
+        if has_speech(seg_text):
+            edge_trimmed = seg_text.strip().strip("—–―").strip()  # dialogue dashes at the edges are not read
             pieces.append((seg, edge_trimmed, carry + tag_text(seg), fragment_lang(seg, opts)))
             carry = ""
         else:  # a segment without speech (a stray space): its tags go to the next one
@@ -399,9 +471,10 @@ def plan_chapter(chapter: Chapter, opts: ChunkOptions | None = None, ctx: Markup
 
     blocks = chapter.blocks
     where: dict[int, tuple[int, str]] = {}  # raw index → (block, role)
+    inline: dict[str, str] = {}  # placeholder character → the engine's text of an inline tag
     for i, b in enumerate(blocks):
         start = len(raw)
-        _plan_block(i, b, blocks, raw, opts, ctx, p, normalize, dialogue)
+        _plan_block(i, b, blocks, raw, opts, ctx, p, normalize, dialogue, inline)
         for k in range(start, len(raw)):
             where[k] = (i, _role(b))
 
@@ -410,10 +483,11 @@ def plan_chapter(chapter: Chapter, opts: ChunkOptions | None = None, ctx: Markup
         if not has_speech(text):
             continue
         tts, source = finalize(text, replace(opts, lang=lang) if lang else opts)
+        tts, source, inline_tags = _resolve_inline(tts, source, inline)
         if tags:
             tts = f"{tags} {tts}"
         block, role = where.get(k, (-1, ""))
-        chunks.append(Chunk(len(chunks), tts, source, pause, kind, speaker, tags, lang, block, role))
+        chunks.append(Chunk(len(chunks), tts, source, pause, kind, speaker, tags + inline_tags, lang, block, role))
     if opts.join_paragraphs:
         chunks = join_chunks(chunks, opts)
     if chunks:
@@ -421,7 +495,7 @@ def plan_chapter(chapter: Chapter, opts: ChunkOptions | None = None, ctx: Markup
     return chunks
 
 
-def _plan_block(i, b, blocks, raw, opts, ctx, p, normalize, dialogue) -> None:
+def _plan_block(i, b, blocks, raw, opts, ctx, p, normalize, dialogue, inline) -> None:
     """Raw fragments of block ``i`` (appended to ``raw``); a scene break only lengthens the pause before it."""
     if not has_speech(b.text):  # scene break «* * *»
         if raw:
@@ -441,9 +515,9 @@ def _plan_block(i, b, blocks, raw, opts, ctx, p, normalize, dialogue) -> None:
         from folivox.markup import Markup
 
         here = ctx or MarkupContext(Markup(), 0, False)  # no markup: only the script check can split a block
-        segs = here.markup.segments(here.chapter, i, b.text, opts.lang if opts.mixed else "")
-    if segs and (len(segs) > 1 or segs[0].speaker or segs[0].tags or segs[0].lang):
-        _plan_segments(raw, segs, here, end_pause, opts, normalize, dialogue, p)
+        segs = here.markup.segments(here.chapter, i, b.text, opts.lang if opts.mixed else "", inline_marks=True)
+    if segs and (len(segs) > 1 or segs[0].speaker or segs[0].tags or segs[0].lang or segs[0].marks):
+        _plan_segments(raw, segs, here, end_pause, opts, normalize, dialogue, p, inline)
         return
     text = dialogue(normalize(_poem_text(b.text) if b.kind == BlockKind.POEM else b.text))
     parts = pack(sentences(text, opts.lang), opts.max_chars, opts.min_chars)

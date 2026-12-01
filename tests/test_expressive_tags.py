@@ -128,3 +128,84 @@ def test_a_fish_fragment_no_longer_carries_book_brackets_as_a_direction():
     ch = Chapter("", [Block(BlockKind.PARAGRAPH, "[Illustration] " + door)])
     chunks = plan_chapter(ch, ChunkOptions(lang="en", local_engine=False, speak_headings=False))
     assert [c.text for c in chunks] == [door]
+
+
+# ---- inline tags -------------------------------------------------------------------------------------------------
+
+DOOR = "Alice opened the door, and there, to her great surprise, stood the White Rabbit with a pair of gloves."
+
+
+def _plan(text: str, marks: list[tuple[str, str]], tags: bool = True):
+    from folivox.book import Block, BlockKind, Chapter
+    from folivox.markup import Markup
+    from folivox.text.chunk import ChunkOptions, MarkupContext, plan_chapter
+
+    mk = Markup()
+    for word, tag in marks:
+        mk.add_mark(0, 0, text.index(word), tag)
+    ch = Chapter("", [Block(BlockKind.PARAGRAPH, text)])
+    return plan_chapter(ch, ChunkOptions(lang="en", local_engine=False, speak_headings=False),
+                        MarkupContext(mk, 0, tags))
+
+
+def test_an_inline_tag_stays_inside_its_sentence():
+    # before: two requests, "…surprise," and "[emphasis] stood the White Rabbit…", with 0.25 s between them
+    chunks = _plan(DOOR, [("stood", "emphasis")])
+    assert [c.text for c in chunks] == [DOOR.replace("stood", "[emphasis] stood")]
+    assert chunks[0].source == DOOR
+    assert chunks[0].markup == "[emphasis]"
+
+
+def test_a_tag_the_engine_does_not_take_leaves_the_sentence_whole():
+    chunks = _plan(DOOR, [("stood", "emphasis")], tags=False)
+    assert [c.text for c in chunks] == [DOOR]
+    assert chunks[0].markup == ""
+
+
+def test_a_tag_before_a_sentence_goes_with_that_sentence_in_one_request():
+    text = "Alice sat down on the bank. She sighed and looked at the river."
+    chunks = _plan(text, [("She", "sighs")])
+    assert [c.text for c in chunks] == ["Alice sat down on the bank. [sighs] She sighed and looked at the river."]
+    assert chunks[0].source == text
+
+
+def test_a_tag_at_the_start_of_a_paragraph_is_kept():
+    chunks = _plan(DOOR, [("Alice", "whisper")])
+    assert [c.text for c in chunks] == ["[whisper] " + DOOR]
+    assert chunks[0].source == DOOR
+
+
+def test_two_inline_tags_in_one_fragment():
+    chunks = _plan(DOOR, [("and there", "short pause"), ("stood", "emphasis")])
+    assert [c.text for c in chunks] == ["Alice opened the door, [short pause] and there, to her great surprise, "
+                                        "[emphasis] stood the White Rabbit with a pair of gloves."]
+    assert chunks[0].markup == "[short pause][emphasis]"
+
+
+class _DropsLastSentence(_Says):
+    """Long inputs lose their last sentence; tags are acted on, never heard."""
+
+    def __init__(self):
+        super().__init__("")
+
+    def synthesize(self, key, text, seed, speed=1.0):
+        import re
+
+        from folivox.text.chunk import sentences
+
+        parts = sentences(text, "en")
+        spoken = " ".join(parts[:-1]) if len(text) > 50 and len(parts) > 1 else text
+        self.heard = re.sub(r"\[[^\]]*\]\s*", "", spoken)
+        return super().synthesize(key, text, seed, speed)
+
+
+def test_a_split_fragment_checks_each_half_without_its_tags():
+    from folivox.pipeline import RenderOptions, _best_take
+
+    synth = _DropsLastSentence()
+    opts = RenderOptions(output=Path("x.m4b"), voice_wav=Path("v.wav"), max_takes=2, lang="en")
+    text = "Alice sat down on the bank of the river. [sighs] She sighed."
+    _sc, _audio, hyp, attempts = _best_take(synth, _Hears(synth), opts, "k", text, "Alice sat down on the bank of "
+                                            "the river. She sighed.")
+    assert hyp.endswith("She sighed.")
+    assert len(attempts) == 4  # two failed whole takes, then each half passes at once (its check text has no tag)

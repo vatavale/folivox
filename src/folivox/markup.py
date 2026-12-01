@@ -85,11 +85,22 @@ class ChapterMarkup:
 
 @dataclass(frozen=True)
 class Segment:
-    """A piece of one block read by one speaker; ``tags`` go in front of it."""
+    """A piece of one block read by one speaker; ``tags`` go in front of it, ``marks`` are inline tags at offsets
+    inside ``text`` (only from ``segments(..., inline_marks=True)``)."""
     text: str
     speaker: int
     tags: tuple[str, ...] = ()
     lang: str = ""  # "" = the book's language
+    marks: tuple[tuple[int, str], ...] = ()
+
+
+def runs_of(text: str, book_lang: str) -> list:
+    """Stretches of ``text`` in another script than the book's (none without a book language)."""
+    if not book_lang:
+        return []
+    from folivox.lang.runs import script_runs
+
+    return script_runs(text, book_lang)
 
 
 def block_sig(texts: list[str]) -> str:
@@ -137,20 +148,30 @@ class Markup:
     def is_empty(self) -> bool:
         return not any(c.spans or c.marks or c.done for c in self.chapters.values())
 
-    def segments(self, chapter: int, block: int, text: str, book_lang: str = "") -> list[Segment]:
+    def segments(self, chapter: int, block: int, text: str, book_lang: str = "",
+                 inline_marks: bool = False) -> list[Segment]:
         """The block split by speaker, language and inline tags. Concatenating the segment texts gives ``text``
         exactly. With ``book_lang``, stretches in another script (Latin words in Russian text, …) are found
-        and get their language unless a span already names one."""
+        and get their language unless a span already names one. With ``inline_marks`` an inline tag does not cut
+        the block: it stays in its segment's ``marks`` at its offset, so a sentence is read in one piece."""
         cm = self.chapters.get(chapter)
         spans = sorted((s for s in cm.spans if s.block == block and 0 <= s.start < s.end <= len(text)),
                        key=lambda s: s.start) if cm else []
-        marks = sorted((m for m in cm.marks if m.block == block and 0 < m.at < len(text)),
+        marks = sorted((m for m in cm.marks if m.block == block and 0 <= m.at < len(text)),
                        key=lambda m: m.at) if cm else []
-        runs = []
-        if book_lang:
-            from folivox.lang.runs import script_runs
+        if inline_marks:
+            plain = self._segments(spans, [], runs_of(text, book_lang), text)
+            out, a = [], 0
+            for seg in plain:
+                b = a + len(seg.text)
+                inside = tuple((m.at - a, m.tag) for m in marks if a <= m.at < b)
+                out.append(Segment(seg.text, seg.speaker, seg.tags, seg.lang, inside) if inside else seg)
+                a = b
+            return out
+        return self._segments(spans, marks, runs_of(text, book_lang), text)
 
-            runs = script_runs(text, book_lang)
+    @staticmethod
+    def _segments(spans: list[Span], marks: list[Mark], runs: list, text: str) -> list[Segment]:
         if not spans and not marks and not runs:
             return [Segment(text, 0)]
         cuts = sorted({0, len(text), *(s.start for s in spans), *(s.end for s in spans), *(m.at for m in marks),
@@ -344,7 +365,7 @@ def bind(markup: Markup, chapters: list) -> tuple[Markup, list[str]]:
             last_end[s.block] = s.end
             clean.spans.append(s)
         for m in cm.marks:
-            if 0 <= m.block < len(ch.blocks) and 0 < m.at < len(ch.blocks[m.block].text) and m.tag:
+            if 0 <= m.block < len(ch.blocks) and 0 <= m.at < len(ch.blocks[m.block].text) and m.tag:
                 clean.marks.append(m)
             else:
                 problems.append(f"Chapter {idx + 1}, block {m.block}: the tag [{m.tag}] was dropped (bad position)")

@@ -77,6 +77,16 @@ def tag_words(text: str, lang: str = "ru") -> set[str]:
     return words
 
 
+def without_tags(text: str) -> str:
+    """A model input as the listener should hear it: expression tags removed (phoneme markup is left alone)."""
+    def drop(m: re.Match) -> str:
+        if m.group(1) is not None and _PHONEME_MARKUP.fullmatch(m.group(1).strip()):
+            return m.group(0)
+        return " "
+
+    return re.sub(r"\s{2,}", " ", _TAG.sub(drop, text)).strip()
+
+
 def tags_read_aloud(text: str, reference: str, hypothesis: str, lang: str = "ru") -> list[str]:
     """Words the recogniser heard that belong to a tag of ``text`` (the model input) and are not in ``reference``
     (the text to be heard): the voice read the tag instead of acting on it. Sorted; empty when none."""

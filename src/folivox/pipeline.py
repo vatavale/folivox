@@ -407,7 +407,7 @@ def _best_take(prefetch, asr, opts: RenderOptions, key: str, text: str, source: 
     Returns (score, audio, asr_text, per-attempt scores). ``fragment_lang`` is the fragment's language when it is
     not the book's: the engine is told, and the check uses that language (recogniser, canonical form, split).
     """
-    from folivox.qa import TAG_READ_ALOUD, score, tags_read_aloud, threshold_for
+    from folivox.qa import TAG_READ_ALOUD, score, tags_read_aloud, threshold_for, without_tags
     from folivox.text.chunk import sentences
     from folivox.text.stress import strip_marks
 
@@ -462,9 +462,10 @@ def _best_take(prefetch, asr, opts: RenderOptions, key: str, text: str, source: 
             cut = i
             break
     halves = [" ".join(parts[:cut]), " ".join(parts[cut:])]
-    # a half's check text is rebuilt from the model input: phoneme markup of custom pronunciations is dropped
-    results = [_best_take(prefetch, asr, opts, f"{key}/{i}", h, _PHONEMES.sub("", strip_marks(h)), depth + 1, events,
-                          voice, fragment_lang)
+    # a half's check text is rebuilt from the model input: expression tags and the phoneme markup of custom
+    # pronunciations are dropped
+    results = [_best_take(prefetch, asr, opts, f"{key}/{i}", h, _PHONEMES.sub("", strip_marks(without_tags(h))),
+                          depth + 1, events, voice, fragment_lang)
                for i, h in enumerate(halves)]
     sr = prefetch.engine.sample_rate
     audio = np.concatenate([results[0][1], np.zeros(int(sr * SPLIT_PAUSE), np.float32), results[1][1]])
