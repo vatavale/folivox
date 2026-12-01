@@ -132,6 +132,63 @@ def test_paragraphs_dehyphenation():
     assert paragraphs("Это длин-\nное слово.\n\nДругой абзац.") == ["Это длинное слово.", "Другой абзац."]
 
 
+# Saintsbury's preface to Pride and Prejudice (Project Gutenberg #1342, public domain), as Gutenberg wraps it: long
+# paragraphs leave 14 % blank lines here (26 % over the whole book), under the 30 % the blank-line test needs.
+PRIDE_PREFACE = """\
+_Still, all this does not explain her charm, which, taking beauty as a
+common form of all heroines, may perhaps consist in the addition to her
+playfulness, her wit, her affectionate and natural disposition, of a
+certain fearlessness very uncommon in heroines of her type and age.
+Nearly all of them would have been in speechless awe of the magnificent
+Darcy; nearly all of them would have palpitated and fluttered at the
+idea of proposals, even naughty ones, from the fascinating Wickham.
+Elizabeth, with nothing offensive, nothing_ viraginous, _nothing of the
+“New Woman” about her, has by nature what the best modern (not “new”)
+women have by education and experience, a perfect freedom from the idea
+that all men may bully her if they choose, and that most will away with
+her if they can. Though not in the least “impudent and mannish grown,”
+she has no mere sensibility, no nasty niceness about her. The form of
+passion common and likely to seem natural in Miss Austen’s day was so
+invariably connected with the display of one or the other, or both of
+these qualities, that she has not made Elizabeth outwardly passionate.
+But I, at least, have not the slightest doubt that she would have
+married Darcy just as willingly without Pemberley as with it, and
+anybody who can read between lines will not find the lovers’
+conversations in the final chapters so frigid as they might have looked
+to the Della Cruscans of their own day, and perhaps do look to the Della
+Cruscans of this._
+
+_And, after all, what is the good of seeking for the reason of
+charm?--it is there. There were better sense in the sad mechanic
+exercise of determining the reason of its absence where it is not. In
+the novels of the last hundred years there are vast numbers of young
+ladies with whom it might be a pleasure to fall in love; there are at
+least five with whom, as it seems to me, no man of taste and spirit can
+help doing so. Their names are, in chronological order, Elizabeth
+Bennet, Diana Vernon, Argemone Lavington, Beatrix Esmond, and Barbara
+Grant. I should have been most in love with Beatrix and Argemone; I
+should, I think, for mere occasional companionship, have preferred Diana
+and Barbara. But to live with and to marry, I do not know that any one
+of the four can come into competition with Elizabeth._
+
+_GEORGE SAINTSBURY._
+"""
+
+
+def test_paragraphs_hard_wrapped_prose_keeps_its_paragraphs():
+    paras = paragraphs(PRIDE_PREFACE)
+    assert len(paras) == 3  # read line by line it was 35 paragraphs, most of them ending mid-sentence
+    assert paras[0].startswith("_Still, all this does not explain her charm, which, taking beauty as a common form")
+    assert paras[0].endswith("Cruscans of this._")
+    assert paras[2] == "_GEORGE SAINTSBURY._"
+
+
+def test_paragraphs_verse_stays_line_by_line():
+    verse = "\n".join(f"Line {i} of the verse," for i in range(1, 25))
+    verse = verse.replace("Line 9 ", "\nLine 9 ").replace("Line 17 ", "\nLine 17 ")
+    assert len(paragraphs(verse)) == 24
+
+
 def test_decode_variants():
     s = "Привет, мир! Это обычный русский текст."
     for enc in ("utf-8", "cp1251", "koi8-r"):

@@ -52,7 +52,8 @@ def paragraphs(text: str) -> list[str]:
     nonempty = [ln for ln in lines if ln.strip()]
     if not nonempty:
         return []
-    blank_separated = sum(1 for ln in lines if not ln.strip()) >= len(nonempty) * 0.3
+    blanks = sum(1 for ln in lines if not ln.strip())
+    blank_separated = blanks >= len(nonempty) * 0.3 or (blanks >= len(nonempty) * 0.05 and _hard_wrapped(nonempty))
     indented = sum(1 for ln in nonempty if re.match(r"^(\s{2,}|\t)", ln)) >= len(nonempty) * 0.3
     out: list[str] = []
     if blank_separated:
@@ -85,6 +86,18 @@ def paragraphs(text: str) -> list[str]:
     else:
         out = [ln.strip() for ln in nonempty]
     return [_dehyphen(one_line(p)) for p in out if one_line(p)]
+
+
+def _hard_wrapped(nonempty: list[str]) -> bool:
+    """Prose wrapped at a fixed width (Project Gutenberg's 70-75 columns): most lines run close to the widest. Its
+    paragraphs of five or more lines leave fewer blank lines than the 30 % the blank-line test asks for (Pride and
+    Prejudice: 26 %), and read line by line every fragment would end mid-sentence. Verse has shorter lines."""
+    if len(nonempty) < 20:
+        return False
+    lengths = sorted(len(ln.strip()) for ln in nonempty)
+    width = lengths[int(len(lengths) * 0.9)]
+    near_width = sum(n >= 0.8 * width for n in lengths)
+    return lengths[len(lengths) // 2] >= 55 and width <= 100 and near_width >= len(lengths) * 0.5
 
 
 def _dehyphen(s: str) -> str:
