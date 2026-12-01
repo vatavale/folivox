@@ -61,6 +61,16 @@ class _NvmlMemory(ctypes.Structure):
     _fields_ = [("total", ctypes.c_ulonglong), ("free", ctypes.c_ulonglong), ("used", ctypes.c_ulonglong)]
 
 
+class _NvmlMemoryV2(ctypes.Structure):
+    """What nvidia-smi reads: the driver's reserved memory apart from ``used``. The first call counts it as used
+    (566 MiB against nvidia-smi's 363 on an idle RTX 3080 Ti)."""
+    _fields_ = [("version", ctypes.c_uint), ("total", ctypes.c_ulonglong), ("reserved", ctypes.c_ulonglong),
+                ("free", ctypes.c_ulonglong), ("used", ctypes.c_ulonglong)]
+
+
+NVML_MEMORY_V2 = ctypes.sizeof(_NvmlMemoryV2) | 2 << 24  # NVML_STRUCT_VERSION(Memory, 2)
+
+
 def _nvml_library():
     """The NVIDIA driver's NVML library, or None (no NVIDIA driver, or macOS)."""
     if sys.platform == "darwin":
@@ -83,7 +93,17 @@ def _open_pynvml():
     if not handles:
         pynvml.nvmlShutdown()
         return None
-    return Nvml(lambda: sum(pynvml.nvmlDeviceGetMemoryInfo(h).used for h in handles) // 2**20, pynvml.nvmlShutdown)
+    v2 = getattr(pynvml, "nvmlMemory_v2", None)  # nvidia-ml-py 11.510 and later
+
+    def used(h) -> int:
+        if v2 is not None:
+            try:
+                return pynvml.nvmlDeviceGetMemoryInfo(h, version=v2).used
+            except Exception:  # noqa: BLE001 — a driver before 510 has only the first call
+                pass
+        return pynvml.nvmlDeviceGetMemoryInfo(h).used
+
+    return Nvml(lambda: sum(used(h) for h in handles) // 2**20, pynvml.nvmlShutdown)
 
 
 def _open_ctypes():
@@ -100,14 +120,19 @@ def _open_ctypes():
         lib.nvmlShutdown()
         return None
 
+    v2 = getattr(lib, "nvmlDeviceGetMemoryInfo_v2", None)  # drivers from 510 on
+
+    def used_one(h) -> int | None:
+        if v2 is not None:
+            mem2 = _NvmlMemoryV2(version=NVML_MEMORY_V2)
+            if v2(h, ctypes.byref(mem2)) == 0:
+                return mem2.used
+        mem = _NvmlMemory()
+        return mem.used if lib.nvmlDeviceGetMemoryInfo(h, ctypes.byref(mem)) == 0 else None
+
     def used() -> int | None:
-        total = 0
-        for h in handles:
-            mem = _NvmlMemory()
-            if lib.nvmlDeviceGetMemoryInfo(h, ctypes.byref(mem)) != 0:
-                return None
-            total += mem.used
-        return total // 2**20
+        values = [used_one(h) for h in handles]
+        return None if None in values else sum(values) // 2**20
 
     return Nvml(used, lib.nvmlShutdown)
 

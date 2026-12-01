@@ -676,6 +676,62 @@ def test_gpu_watch_reads_the_driver_library_without_pynvml(monkeypatch):
     assert smi == [] and calls == ["init", "shutdown"]
 
 
+def test_gpu_watch_counts_used_memory_as_nvidia_smi_does(monkeypatch):
+    """Read on an idle RTX 3080 Ti: NVML's first memory call counts the driver's reserved memory as used (566 MiB),
+    where nvidia-smi said 363. nvidia-smi reads the version 2 call, which reports the reserved memory apart."""
+    import ctypes
+    import sys
+    import types
+
+    from folivox import bench
+
+    fake_nvidia_smi(monkeypatch)
+    monkeypatch.setitem(sys.modules, "pynvml", None)
+
+    class OldDriver:
+        def nvmlInit_v2(self):
+            return 0
+
+        def nvmlShutdown(self):
+            return 0
+
+        def nvmlDeviceGetCount_v2(self, count):
+            count._obj.value = 1
+            return 0
+
+        def nvmlDeviceGetHandleByIndex_v2(self, index, handle):
+            handle._obj.value = 100
+            return 0
+
+        def nvmlDeviceGetMemoryInfo(self, handle, mem):
+            mem._obj.used = 566 * 2**20
+            return 0
+
+    class Driver(OldDriver):
+        def nvmlDeviceGetMemoryInfo_v2(self, handle, mem):
+            if mem._obj.version != ctypes.sizeof(mem._obj) | 2 << 24:
+                return 25  # NVML_ERROR_ARGUMENT_VERSION_MISMATCH
+            mem._obj.reserved, mem._obj.used = 203 * 2**20, 363 * 2**20
+            return 0
+
+    for lib, used in ((Driver(), 363), (OldDriver(), 566)):  # a driver without the call: the first one, as before
+        monkeypatch.setattr(bench, "_nvml_library", lambda lib=lib: lib)
+        w = bench.GpuWatch(every=10)
+        assert w.base == used and w.source == "NVML"
+        w.finish()
+
+    v2 = object()
+    fake = types.SimpleNamespace(
+        nvmlInit=lambda: None, nvmlShutdown=lambda: None, nvmlDeviceGetCount=lambda: 1,
+        nvmlDeviceGetHandleByIndex=lambda i: "card0", nvmlMemory_v2=v2,
+        nvmlDeviceGetMemoryInfo=lambda h, version=None: types.SimpleNamespace(
+            used=(363 if version is v2 else 566) * 2**20))
+    monkeypatch.setitem(sys.modules, "pynvml", fake)
+    w = bench.GpuWatch(every=10)
+    assert w.base == 363
+    w.finish()
+
+
 def test_gpu_watch_without_nvml_reads_nvidia_smi_at_the_start_and_end_only(monkeypatch):
     import sys
     import time
