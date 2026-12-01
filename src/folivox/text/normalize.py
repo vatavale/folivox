@@ -12,6 +12,8 @@ from collections.abc import Callable
 
 from num2words import num2words
 
+from folivox.text.brackets import brackets
+
 W = r"[А-Яа-яЁёA-Za-z]"
 NUM_WORD_BOUNDARY = r"(?<![\w.,:])"
 
@@ -424,7 +426,7 @@ def punctuation(text: str) -> str:
     text = text.replace("...", "…").replace("--", "—")
     text = re.sub(r"\s[–-]\s", " — ", text)
     text = re.sub(r"^[–-]\s", "— ", text)
-    text = re.sub(r"\[\d+\]|\{\d+\}", "", text)  # footnote refs left in text
+    text = brackets(text)  # notes about the page and footnote refs dropped, other bracketed text read
     text = re.sub(r"(?<=[^\W\d_])[’‘ʼ](?=[^\W\d_])", "'", text)  # I’m, don’t: a curly apostrophe is part of the word
     text = re.sub(f"[{QUOTES}]", "", text)
     text = re.sub(r"\*{1,3}", "", text)
