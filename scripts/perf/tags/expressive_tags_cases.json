@@ -1,0 +1,452 @@
+{
+ "note": "Expressive-tag spike cases (2026-12-01). Texts: Lewis Carroll, Alice's Adventures in Wonderland (1865), public domain (g-* is a run-on sentence built from its words). 'twin' names the plain case a tagged case is compared with; 'tag_words' are the words that, heard by Whisper and absent from the text, mean the tag was read aloud.",
+ "cases": [
+  {
+   "id": "a-plain",
+   "engines": [
+    "fish-s2",
+    "fish-drama3",
+    "cosyvoice3"
+   ],
+   "text": "Alice was beginning to get very tired of sitting by her sister on the bank, and of having nothing to do."
+  },
+  {
+   "id": "a-pause",
+   "engines": [
+    "fish-s2",
+    "fish-drama3",
+    "cosyvoice3"
+   ],
+   "text": "Alice was beginning to get very tired of sitting by her sister on the bank, [pause] and of having nothing to do.",
+   "twin": "a-plain",
+   "tag": "[pause] mid",
+   "tag_words": [
+    "pause"
+   ]
+  },
+  {
+   "id": "a-short-pause",
+   "engines": [
+    "fish-s2"
+   ],
+   "text": "Alice was beginning to get very tired of sitting by her sister on the bank, [short pause] and of having nothing to do.",
+   "twin": "a-plain",
+   "tag": "[short pause] mid",
+   "tag_words": [
+    "short",
+    "pause"
+   ]
+  },
+  {
+   "id": "a-long-break",
+   "engines": [
+    "fish-s2"
+   ],
+   "text": "Alice was beginning to get very tired of sitting by her sister on the bank, [long-break] and of having nothing to do.",
+   "twin": "a-plain",
+   "tag": "[long-break] mid",
+   "tag_words": [
+    "long",
+    "break"
+   ]
+  },
+  {
+   "id": "a-whisper",
+   "engines": [
+    "fish-s2",
+    "fish-drama3",
+    "cosyvoice3"
+   ],
+   "text": "[whisper] Alice was beginning to get very tired of sitting by her sister on the bank, and of having nothing to do.",
+   "twin": "a-plain",
+   "tag": "[whisper]",
+   "tag_words": [
+    "whisper"
+   ]
+  },
+  {
+   "id": "a-excited",
+   "engines": [
+    "fish-s2"
+   ],
+   "text": "[excited] Alice was beginning to get very tired of sitting by her sister on the bank, and of having nothing to do.",
+   "twin": "a-plain",
+   "tag": "[excited]",
+   "tag_words": [
+    "excit"
+   ]
+  },
+  {
+   "id": "a-shouting",
+   "engines": [
+    "fish-s2"
+   ],
+   "text": "[shouting] Alice was beginning to get very tired of sitting by her sister on the bank, and of having nothing to do.",
+   "twin": "a-plain",
+   "tag": "[shouting]",
+   "tag_words": [
+    "shout"
+   ]
+  },
+  {
+   "id": "a-free-whisper-small",
+   "engines": [
+    "fish-s2"
+   ],
+   "text": "[whisper in small voice] Alice was beginning to get very tired of sitting by her sister on the bank, and of having nothing to do.",
+   "twin": "a-plain",
+   "tag": "[whisper in small voice]",
+   "tag_words": [
+    "whisper",
+    "small",
+    "voice"
+   ]
+  },
+  {
+   "id": "a-free-sad",
+   "engines": [
+    "fish-s2"
+   ],
+   "text": "[speaking slowly and sadly, almost in tears] Alice was beginning to get very tired of sitting by her sister on the bank, and of having nothing to do.",
+   "twin": "a-plain",
+   "tag": "[speaking slowly and sadly, almost in tears]",
+   "tag_words": [
+    "speak",
+    "slow",
+    "sad",
+    "tears",
+    "almost"
+   ]
+  },
+  {
+   "id": "a-free-broadcast",
+   "engines": [
+    "fish-s2"
+   ],
+   "text": "[professional broadcast tone] Alice was beginning to get very tired of sitting by her sister on the bank, and of having nothing to do.",
+   "twin": "a-plain",
+   "tag": "[professional broadcast tone]",
+   "tag_words": [
+    "profession",
+    "broadcast",
+    "tone"
+   ]
+  },
+  {
+   "id": "a-breath",
+   "engines": [
+    "cosyvoice3"
+   ],
+   "text": "Alice was beginning to get very tired of sitting by her sister on the bank, [breath] and of having nothing to do.",
+   "twin": "a-plain",
+   "tag": "[breath] mid",
+   "tag_words": [
+    "breath"
+   ]
+  },
+  {
+   "id": "a-cv-instruct-whisper",
+   "engines": [
+    "cosyvoice3"
+   ],
+   "text": "Alice was beginning to get very tired of sitting by her sister on the bank, and of having nothing to do.",
+   "twin": "a-plain",
+   "tag": "instruct: whisper",
+   "options": {
+    "template_name": "instruct",
+    "instruct": "Please speak very softly, in a whisper."
+   },
+   "tag_words": [
+    "whisper",
+    "softly"
+   ]
+  },
+  {
+   "id": "a-cv-instruct-excited",
+   "engines": [
+    "cosyvoice3"
+   ],
+   "text": "Alice was beginning to get very tired of sitting by her sister on the bank, and of having nothing to do.",
+   "twin": "a-plain",
+   "tag": "instruct: excited",
+   "options": {
+    "template_name": "instruct",
+    "instruct": "Please speak in a very excited and happy tone."
+   },
+   "tag_words": [
+    "excit",
+    "happy"
+   ]
+  },
+  {
+   "id": "b-plain",
+   "engines": [
+    "fish-s2",
+    "fish-drama3",
+    "cosyvoice3"
+   ],
+   "text": "I wish I hadn't cried so much, said Alice, as she swam about, trying to find her way out."
+  },
+  {
+   "id": "b-sigh",
+   "engines": [
+    "fish-s2",
+    "cosyvoice3"
+   ],
+   "text": "[sigh] I wish I hadn't cried so much, said Alice, as she swam about, trying to find her way out.",
+   "twin": "b-plain",
+   "tag": "[sigh]",
+   "tag_words": [
+    "sigh"
+   ]
+  },
+  {
+   "id": "b-sighs",
+   "engines": [
+    "fish-drama3"
+   ],
+   "text": "[sighs] I wish I hadn't cried so much, said Alice, as she swam about, trying to find her way out.",
+   "twin": "b-plain",
+   "tag": "[sighs]",
+   "tag_words": [
+    "sigh"
+   ]
+  },
+  {
+   "id": "c-plain",
+   "engines": [
+    "fish-s2",
+    "fish-drama3",
+    "cosyvoice3"
+   ],
+   "text": "Why, there's hardly enough of me left to make one respectable person!"
+  },
+  {
+   "id": "c-laughing",
+   "engines": [
+    "fish-s2",
+    "fish-drama3",
+    "cosyvoice3"
+   ],
+   "text": "[laughing] Why, there's hardly enough of me left to make one respectable person!",
+   "twin": "c-plain",
+   "tag": "[laughing]",
+   "tag_words": [
+    "laugh"
+   ]
+  },
+  {
+   "id": "c-chuckle",
+   "engines": [
+    "fish-s2"
+   ],
+   "text": "[chuckle] Why, there's hardly enough of me left to make one respectable person!",
+   "twin": "c-plain",
+   "tag": "[chuckle]",
+   "tag_words": [
+    "chuckl"
+   ]
+  },
+  {
+   "id": "c-laughs",
+   "engines": [
+    "fish-drama3"
+   ],
+   "text": "[laughs] Why, there's hardly enough of me left to make one respectable person!",
+   "twin": "c-plain",
+   "tag": "[laughs]",
+   "tag_words": [
+    "laugh"
+   ]
+  },
+  {
+   "id": "c-laughter",
+   "engines": [
+    "cosyvoice3"
+   ],
+   "text": "[laughter] Why, there's hardly enough of me left to make one respectable person!",
+   "twin": "c-plain",
+   "tag": "[laughter]",
+   "tag_words": [
+    "laugh"
+   ]
+  },
+  {
+   "id": "c-laughter-span",
+   "engines": [
+    "cosyvoice3"
+   ],
+   "text": "<laughter>Why, there's hardly enough of me left</laughter> to make one respectable person!",
+   "twin": "c-plain",
+   "tag": "<laughter>…</laughter>",
+   "tag_words": [
+    "laugh"
+   ]
+  },
+  {
+   "id": "d-plain",
+   "engines": [
+    "fish-s2",
+    "cosyvoice3"
+   ],
+   "text": "I'm not a serpent, said Alice indignantly. Let me alone!"
+  },
+  {
+   "id": "d-emphasis",
+   "engines": [
+    "fish-s2",
+    "cosyvoice3"
+   ],
+   "text": "I'm [emphasis] not a serpent, said Alice indignantly. Let me alone!",
+   "twin": "d-plain",
+   "tag": "[emphasis] inline",
+   "tag_words": [
+    "emphas"
+   ]
+  },
+  {
+   "id": "d-strong",
+   "engines": [
+    "cosyvoice3"
+   ],
+   "text": "I'm <strong>not</strong> a serpent, said Alice indignantly. Let me alone!",
+   "twin": "d-plain",
+   "tag": "<strong>not</strong>",
+   "tag_words": [
+    "strong"
+   ]
+  },
+  {
+   "id": "e-plain",
+   "engines": [
+    "fish-s2",
+    "cosyvoice3"
+   ],
+   "text": "Alice opened the little door and looked along the passage."
+  },
+  {
+   "id": "e-illustration",
+   "engines": [
+    "fish-s2",
+    "cosyvoice3"
+   ],
+   "text": "[Illustration] Alice opened the little door and looked along the passage.",
+   "twin": "e-plain",
+   "tag": "book text [Illustration]",
+   "tag_words": [
+    "illustrat"
+   ]
+  },
+  {
+   "id": "e-caption",
+   "engines": [
+    "fish-s2"
+   ],
+   "text": "[Illustration: The White Rabbit checks his watch] Alice opened the little door and looked along the passage.",
+   "twin": "e-plain",
+   "tag": "book text [Illustration: caption]",
+   "tag_words": [
+    "illustrat",
+    "white",
+    "rabbit",
+    "checks",
+    "watch"
+   ]
+  },
+  {
+   "id": "f-plain",
+   "engines": [
+    "fish-s2"
+   ],
+   "text": "There was nothing so very remarkable in that; nor did Alice think it so very much out of the way to hear the Rabbit say to itself, Oh dear! Oh dear! I shall be late! But when the Rabbit actually took a watch out of its waistcoat-pocket, and looked at it, and then hurried on, Alice started to her feet."
+  },
+  {
+   "id": "f-whisper",
+   "engines": [
+    "fish-s2"
+   ],
+   "text": "[whisper] There was nothing so very remarkable in that; nor did Alice think it so very much out of the way to hear the Rabbit say to itself, Oh dear! Oh dear! I shall be late! But when the Rabbit actually took a watch out of its waistcoat-pocket, and looked at it, and then hurried on, Alice started to her feet.",
+   "twin": "f-plain",
+   "tag": "[whisper], 300 chars, server chunks at 200",
+   "tag_words": [
+    "whisper"
+   ]
+  },
+  {
+   "id": "f-plain-one",
+   "engines": [
+    "fish-s2"
+   ],
+   "text": "There was nothing so very remarkable in that; nor did Alice think it so very much out of the way to hear the Rabbit say to itself, Oh dear! Oh dear! I shall be late! But when the Rabbit actually took a watch out of its waistcoat-pocket, and looked at it, and then hurried on, Alice started to her feet.",
+   "options": {
+    "text_chunk_size": "400"
+   }
+  },
+  {
+   "id": "f-whisper-one",
+   "engines": [
+    "fish-s2"
+   ],
+   "text": "[whisper] There was nothing so very remarkable in that; nor did Alice think it so very much out of the way to hear the Rabbit say to itself, Oh dear! Oh dear! I shall be late! But when the Rabbit actually took a watch out of its waistcoat-pocket, and looked at it, and then hurried on, Alice started to her feet.",
+   "twin": "f-plain-one",
+   "tag": "[whisper], 300 chars, text_chunk_size=400",
+   "options": {
+    "text_chunk_size": "400"
+   },
+   "tag_words": [
+    "whisper"
+   ]
+  },
+  {
+   "id": "g-default",
+   "engines": [
+    "fish-s2"
+   ],
+   "text": "Down down down there was nothing else to do so Alice soon began talking again and she went on saying that Dinah the cat would miss her very much tonight and she hoped they would remember [whisper in small voice] her saucer of milk at tea time and Dinah my dear I wish you were down here with me",
+   "tag": "multi-word tag across the 200-char cut, default mode",
+   "tag_words": [
+    "whisper",
+    "small",
+    "voice"
+   ]
+  },
+  {
+   "id": "g-tag-aware",
+   "engines": [
+    "fish-s2"
+   ],
+   "text": "Down down down there was nothing else to do so Alice soon began talking again and she went on saying that Dinah the cat would miss her very much tonight and she hoped they would remember [whisper in small voice] her saucer of milk at tea time and Dinah my dear I wish you were down here with me",
+   "tag": "same, tag_aware mode",
+   "options": {
+    "text_chunk_mode": "tag_aware"
+   },
+   "tag_words": [
+    "whisper",
+    "small",
+    "voice"
+   ]
+  },
+  {
+   "id": "h-plain",
+   "engines": [
+    "fish-s2",
+    "fish-drama3"
+   ],
+   "text": "Who are you? said the Caterpillar. I hardly know, sir, just at present."
+  },
+  {
+   "id": "h-two",
+   "engines": [
+    "fish-s2",
+    "fish-drama3"
+   ],
+   "text": "<|speaker:0|>Who are you? said the Caterpillar. <|speaker:1|>I hardly know, sir, just at present.",
+   "twin": "h-plain",
+   "tag": "<|speaker:0|>/<|speaker:1|>, two references",
+   "two_speakers": true,
+   "tag_words": [
+    "speaker"
+   ]
+  }
+ ]
+}

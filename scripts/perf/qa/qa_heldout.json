@@ -1,0 +1,292 @@
+{
+ "source": "Held-out QA set (qa-asr-bench, 2026-12-01). Aesop's Fables tr. George Fyler Townsend (1867, Project Gutenberg #21), lightly abridged; Krylov, 'Стрекоза и Муравей' (1808); La Fontaine, 'La Cigale et la Fourmi' (1668); the name lines paraphrase Bulfinch, The Age of Fable (1855), Melville, Moby-Dick (1851), Swift, Gulliver's Travels (1726), Pushkin, Ruslan and Lyudmila (1820) and La Fontaine. All public domain.",
+ "fragments": [
+  {
+   "id": "h01",
+   "lang": "en",
+   "text": "An Ant went to the bank of a river to quench its thirst, and being carried away by the rush of the stream, was on the point of drowning. A Dove sitting on a tree overhanging the water plucked a leaf and let it fall into the stream close to her."
+  },
+  {
+   "id": "h02",
+   "lang": "en",
+   "text": "A father had a family of sons who were perpetually quarreling among themselves. When he failed to heal their disputes by his exhortations, he determined to give them a practical illustration of the evils of disunion."
+  },
+  {
+   "id": "h03",
+   "lang": "en",
+   "text": "A Tortoise, lazily basking in the sun, complained to the sea-birds of her hard fate, that no one would teach her to fly. An Eagle, hovering near, heard her lamentation and demanded what reward she would give him if he would take her aloft."
+  },
+  {
+   "id": "h04",
+   "lang": "en",
+   "text": "A Bat who fell upon the ground and was caught by a Weasel pleaded to be spared his life. The Weasel refused, saying that he was by nature the enemy of all birds."
+  },
+  {
+   "id": "ht1",
+   "lang": "en",
+   "text": "The Ant and the Dove."
+  },
+  {
+   "id": "ht2",
+   "lang": "en",
+   "text": "The Father and His Sons."
+  },
+  {
+   "id": "ht3",
+   "lang": "en",
+   "text": "The Tortoise and the Eagle."
+  },
+  {
+   "id": "ht4",
+   "lang": "en",
+   "text": "Chapter Twelve."
+  },
+  {
+   "id": "ht5",
+   "lang": "en",
+   "text": "Epilogue."
+  },
+  {
+   "id": "hr01",
+   "lang": "ru",
+   "text": "Попрыгунья Стрекоза лето красное пропела; оглянуться не успела, как зима катит в глаза."
+  },
+  {
+   "id": "hr02",
+   "lang": "ru",
+   "text": "Помертвело чисто поле; нет уж дней тех светлых боле, как под каждым ей листком был готов и стол, и дом."
+  },
+  {
+   "id": "hrt",
+   "lang": "ru",
+   "text": "Стрекоза и Муравей."
+  },
+  {
+   "id": "hp01",
+   "lang": "fr",
+   "text": "La Cigale, ayant chanté tout l'été, se trouva fort dépourvue quand la bise fut venue."
+  },
+  {
+   "id": "hp02",
+   "lang": "fr",
+   "text": "Pas un seul petit morceau de mouche ou de vermisseau. Elle alla crier famine chez la Fourmi sa voisine."
+  },
+  {
+   "id": "hpt",
+   "lang": "fr",
+   "text": "La Cigale et la Fourmi."
+  }
+ ],
+ "spoken_variants": [
+  {
+   "id": "hskip-h01",
+   "of": "h01",
+   "kind": "skipped_sentence",
+   "drop": 1
+  },
+  {
+   "id": "hskip-h03",
+   "of": "h03",
+   "kind": "skipped_sentence",
+   "drop": 1
+  },
+  {
+   "id": "hskip-hp02",
+   "of": "hp02",
+   "kind": "skipped_sentence",
+   "drop": 1
+  },
+  {
+   "id": "hswap-h01",
+   "of": "h01",
+   "kind": "swapped_word",
+   "replace": [
+    "A Dove sitting",
+    "A Swan sitting"
+   ]
+  },
+  {
+   "id": "hswap-h02",
+   "of": "h02",
+   "kind": "swapped_word",
+   "replace": [
+    "family of sons",
+    "family of daughters"
+   ]
+  },
+  {
+   "id": "hswap-h03",
+   "of": "h03",
+   "kind": "swapped_word",
+   "replace": [
+    "An Eagle, hovering",
+    "A Hawk, hovering"
+   ]
+  },
+  {
+   "id": "hswap-h04",
+   "of": "h04",
+   "kind": "swapped_word",
+   "replace": [
+    "caught by a Weasel",
+    "caught by a Ferret"
+   ]
+  },
+  {
+   "id": "hswap-hr01",
+   "of": "hr01",
+   "kind": "swapped_word",
+   "replace": [
+    "как зима",
+    "как весна"
+   ]
+  },
+  {
+   "id": "hswap-hp01",
+   "of": "hp01",
+   "kind": "swapped_word",
+   "replace": [
+    "tout l'été",
+    "tout l'hiver"
+   ]
+  },
+  {
+   "id": "hswap-ht1",
+   "of": "ht1",
+   "kind": "swapped_word",
+   "replace": [
+    "Dove",
+    "Crow"
+   ]
+  },
+  {
+   "id": "hname-h03",
+   "of": "h03",
+   "kind": "mispronounced_name",
+   "replace": [
+    "Tortoise",
+    "Tortoyce"
+   ]
+  },
+  {
+   "id": "hname-h04",
+   "of": "h04",
+   "kind": "mispronounced_name",
+   "replace": [
+    "Weasel",
+    "Weazle-el"
+   ]
+  },
+  {
+   "id": "hname-ht3",
+   "of": "ht3",
+   "kind": "mispronounced_name",
+   "replace": [
+    "Eagle",
+    "Eggle"
+   ]
+  }
+ ],
+ "names": [
+  {
+   "id": "n01",
+   "lang": "en",
+   "word": "Persephone",
+   "say": "Per-seff-oh-nee",
+   "wrong": "Percy-phone",
+   "text": "Persephone was gathering lilies and violets when Pluto saw her and carried her off."
+  },
+  {
+   "id": "n02",
+   "lang": "en",
+   "word": "Hermione",
+   "say": "Her-my-oh-nee",
+   "wrong": "Her-mee-own",
+   "text": "Hermione was the daughter of Menelaus and Helen of Sparta."
+  },
+  {
+   "id": "n03",
+   "lang": "en",
+   "word": "Penelope",
+   "say": "Pen-ell-oh-pee",
+   "wrong": "Penny-lope",
+   "text": "Penelope waited twenty years for the return of her husband."
+  },
+  {
+   "id": "n04",
+   "lang": "en",
+   "word": "Hephaestus",
+   "say": "Heh-fee-stus",
+   "wrong": "Hep-hay-stus",
+   "text": "Hephaestus forged the armour in his workshop under the mountain."
+  },
+  {
+   "id": "n05",
+   "lang": "en",
+   "word": "Eurydice",
+   "say": "You-rid-ih-see",
+   "wrong": "Your-dice",
+   "text": "Orpheus went down to the lower world to seek Eurydice."
+  },
+  {
+   "id": "n06",
+   "lang": "en",
+   "word": "Phaeton",
+   "say": "Fay-eh-ton",
+   "wrong": "Fat-tun",
+   "text": "Phaeton begged his father to let him drive the chariot of the sun for one day."
+  },
+  {
+   "id": "n07",
+   "lang": "en",
+   "word": "Ariadne",
+   "say": "Arry-add-nee",
+   "wrong": "Ah-ride-nay",
+   "text": "Ariadne gave Theseus a thread to find his way out of the labyrinth."
+  },
+  {
+   "id": "n08",
+   "lang": "en",
+   "word": "Queequeg",
+   "say": "Kwee-kweg",
+   "wrong": "Kway-kayg",
+   "text": "Queequeg sat on the bench by the fire, polishing his harpoon."
+  },
+  {
+   "id": "n09",
+   "lang": "en",
+   "word": "Houyhnhnms",
+   "say": "Whin-ums",
+   "wrong": "Hoo-yoon-hims",
+   "text": "The Houyhnhnms had no word in their language for a lie."
+  },
+  {
+   "id": "n10",
+   "lang": "en",
+   "word": "Achilles",
+   "say": "Ah-kill-eez",
+   "wrong": "Atch-illz",
+   "text": "Achilles sulked in his tent while the battle went against the Greeks."
+  },
+  {
+   "id": "n11",
+   "lang": "fr",
+   "word": "Raminagrobis",
+   "say": "Raminagrobis",
+   "wrong": "Ramigrobi",
+   "text": "Raminagrobis était un chat vivant comme un dévot ermite."
+  },
+  {
+   "id": "n12",
+   "lang": "ru",
+   "word": "Черномор",
+   "say": "Черномор",
+   "wrong": "Чарнамур",
+   "text": "Черномор унёс Людмилу в свой волшебный сад."
+  }
+ ],
+ "seeds": [
+  11,
+  23
+ ]
+}
