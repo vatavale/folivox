@@ -2,6 +2,7 @@
 key, all against a fake Anthropic client (no network)."""
 
 import json
+import math
 from types import SimpleNamespace
 
 import pytest
@@ -34,6 +35,7 @@ class FakeMessages:
 class FakeClient:
     def __init__(self, stop_reason="end_turn", error=None):
         self.requests, self.cached, self.stop_reason, self.error = [], set(), stop_reason, error
+        self.usages = []  # the usage of every reply, as the API reports it
         self.messages = FakeMessages(self)
         self.beta = SimpleNamespace(messages=FakeMessages(self))
         self.model = FakeLLM()
@@ -56,6 +58,7 @@ class FakeClient:
         total = len(req.get("system", "")) + len(text)
         usage = SimpleNamespace(input_tokens=total - read - write, output_tokens=len(reply),
                                 cache_read_input_tokens=read, cache_creation_input_tokens=write)
+        self.usages.append(usage)
         details = SimpleNamespace(category="cyber", explanation="") if self.stop_reason == "refusal" else None
         return SimpleNamespace(stop_reason=self.stop_reason, stop_details=details, usage=usage,
                                content=[SimpleNamespace(type="thinking", thinking=""),
@@ -226,3 +229,83 @@ def test_the_default_effort_is_not_sent_to_models_without_adaptive_thinking():
     assert llm.effort is None
     assert "effort" not in (llm._request("p", None, None).get("output_config") or {})
     assert AnthropicLLM(model="claude-haiku-4-5", effort="low", client=FakeClient()).effort == "low"
+
+
+def billed(client, price):
+    """USD of every reply the fake client sent, at ``price``'s four rates, from the usage the API reported."""
+    return sum(u.input_tokens * price.input + u.output_tokens * price.output + u.cache_read_input_tokens
+               * price.cache_read + u.cache_creation_input_tokens * price.cache_write for u in client.usages) / 1e6
+
+
+def test_cache_reads_and_writes_are_priced_at_their_own_rates():
+    """The spend counter prices what Claude reads from its cache and writes to it at the list's cache rates, not as
+    nothing and not as full-price input."""
+    from folivox import markup_cost as mc
+
+    price = mc.price_of("anthropic", "claude-opus-5-5")
+    assert price.source == "list" and price.cache_read < price.input < price.cache_write
+    client = FakeClient()
+    llm = AnthropicLLM(model="claude-opus-5-5", client=client)
+    budget = mc.Budget(price)
+    runner = ml.Runner(llm, llm.model, ml.Cache(None), budget=budget)
+    ml.annotate(book(2), "ru", ml.analyse(book(2), "ru", runner), runner)
+    assert budget.spent.calls == len(client.requests)
+    assert budget.spent.cache_read == sum(u.cache_read_input_tokens for u in client.usages) > 0
+    assert budget.spent.cache_write == sum(u.cache_creation_input_tokens for u in client.usages) > 0
+    assert budget.usd == pytest.approx(billed(client, price))
+    as_input = mc.Price(price.input, price.output, price.input, price.input)
+    assert budget.usd < billed(client, as_input)  # caching made the run cheaper
+
+
+def test_a_cut_off_reply_is_billed_and_the_cap_stops_before_the_retry():
+    """An answer cut off at the token limit costs its tokens: they count toward the cap, so the retry that would pass
+    it is not sent."""
+    from folivox import markup_cost as mc
+
+    price = mc.Price(1.0, 1.0, 1.0, 1.0)
+    first = mc.Budget(price)  # no cap: what one cut-off reply costs (every try is billed)
+    llm = AnthropicLLM(model="claude-haiku-5-5", client=FakeClient(stop_reason="max_tokens"))
+    ml.analyse(book(1), "ru", ml.Runner(llm, llm.model, ml.Cache(None), tries=1, budget=first), ml.Bible())
+    one = first.usd / first.spent.calls
+    assert first.spent.calls >= 1 and one > 0
+    client = FakeClient(stop_reason="max_tokens")
+    llm = AnthropicLLM(model="claude-haiku-5-5", client=client)
+    budget = mc.Budget(price, max_cost=one * 1.5)  # room for one reply, not two
+    with pytest.raises(ml.CostCapReached):
+        ml.analyse(book(1), "ru", ml.Runner(llm, llm.model, ml.Cache(None), budget=budget), ml.Bible())
+    assert len(client.requests) == 1 and budget.spent.calls == 1
+    assert budget.spent.output == llm.last_usage["output"] > 0
+
+
+def test_the_estimate_counts_the_cached_start_as_the_run_reads_and_writes_it():
+    """With Claude the estimate sends every speaker with each window, as marking does, and counts the start of each
+    prompt that is already in the cache at the cache-read price; the prompt size and the cached share match the run."""
+    from folivox import markup_cost as mc
+
+    assert mc.caches_prompts("anthropic") and not mc.caches_prompts("openai") and not mc.caches_prompts("nope")
+    chapters, price = book(), mc.price_of("anthropic", "claude-opus-5-5")
+    reader = FakeClient()
+    llm = AnthropicLLM(model="claude-opus-5-5", client=reader)
+    est = mc.estimate(chapters, "ru", ml.Bible(), price, analyse=mc.analyse_windows(chapters, ml.Bible()),
+                      provider="anthropic")
+    bible = ml.analyse(chapters, "ru", ml.Runner(llm, llm.model, ml.Cache(None)))
+    assert est.analyse_calls == len(reader.requests)
+    # reading caches only the instructions, the same in every window: the counts are exact
+    assert est.cache_write_tokens == math.ceil(reader.usages[0].cache_creation_input_tokens / mc.CHARS_PER_TOKEN)
+    assert est.cache_read_tokens == math.ceil(sum(u.cache_read_input_tokens for u in reader.usages)
+                                              / mc.CHARS_PER_TOKEN)
+
+    windows = mc.annotate_windows(chapters)
+    est = mc.estimate(chapters, "ru", bible, price, annotate=windows, provider="anthropic")
+    plain = mc.estimate(chapters, "ru", bible, price, annotate=windows, provider="anthropic", caches=False)
+    marker = FakeClient()
+    llm = AnthropicLLM(model="claude-opus-5-5", client=marker)
+    ml.annotate(chapters, "ru", bible, ml.Runner(llm, llm.model, ml.Cache(None)))
+    sent = sum(u.input_tokens + u.cache_read_input_tokens + u.cache_creation_input_tokens for u in marker.usages)
+    read = sum(u.cache_read_input_tokens for u in marker.usages)
+    assert est.annotate_calls == len(marker.requests) >= 3
+    assert est.input_tokens == pytest.approx(sent / mc.CHARS_PER_TOKEN, rel=0.05)  # every speaker, as sent
+    assert est.cache_read_tokens == pytest.approx(read / mc.CHARS_PER_TOKEN, rel=0.05) and plain.cache_read_tokens == 0
+    assert est.usd < mc.Estimate(**{**est.__dict__, "cache_read_tokens": 0, "cache_write_tokens": 0}).usd
+    assert "read from the provider's cache" in mc.describe(est)
+    assert est.to_dict()["cache_read_tokens"] == est.cache_read_tokens
