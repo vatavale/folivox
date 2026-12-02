@@ -295,6 +295,43 @@ def test_whisper_model_download_is_retried(monkeypatch):
     assert len(calls) == 3
 
 
+def test_whisper_check_decodes_a_garbled_take_once_and_the_same_way(monkeypatch):
+    """A take Whisper cannot make sense of is decoded once, greedily: no sampling fallback (up to six decodes, each
+    giving another transcript), so a failing take costs one decode and its verdict does not change between runs."""
+    import random
+    import sys
+    import types
+
+    import numpy as np
+
+    from folivox.qa.asr import FasterWhisper
+
+    decodes = []
+
+    class FakeModel:
+        """faster-whisper's temperature fallback: a decode whose compression ratio is too high is retried at each
+        next temperature; above 0 the tokens are sampled."""
+
+        def __init__(self, name, device, compute_type):
+            pass
+
+        def transcribe(self, audio, temperature=(0.0, 0.2, 0.4, 0.6, 0.8, 1.0), **kw):
+            temps = temperature if isinstance(temperature, (list, tuple)) else [temperature]
+            for t in temps:
+                decodes.append(t)
+                text = "э э э э э э э э" if t == 0 else " ".join(random.choice("абвгд") for _ in range(8))
+                if t == temps[-1] or len(set(text.split())) > 4:  # repetitive output fails the ratio check
+                    return iter([types.SimpleNamespace(text=text)]), None
+
+    monkeypatch.setitem(sys.modules, "faster_whisper", types.SimpleNamespace(WhisperModel=FakeModel))
+    fw = FasterWhisper("ru", device="cpu")
+    garbled = np.zeros(16000, np.float32)
+    first = fw.transcribe(garbled, 16000)
+    assert decodes == [0.0]
+    assert all(fw.transcribe(garbled, 16000) == first for _ in range(5))
+    assert len(decodes) == 6
+
+
 def test_download_meter_speed_and_eta():
     m = weights.DownloadMeter()
     assert m.update(0, 1000, 0.0) == (0.0, None)
