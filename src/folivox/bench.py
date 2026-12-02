@@ -6,6 +6,7 @@ error then ends only that line of the table, and the next device starts with an 
 
 from __future__ import annotations
 
+import ctypes
 import json
 import os
 import subprocess
@@ -56,21 +57,146 @@ def nvidia_used_mb() -> int | None:
         return None
 
 
+class _NvmlMemory(ctypes.Structure):
+    _fields_ = [("total", ctypes.c_ulonglong), ("free", ctypes.c_ulonglong), ("used", ctypes.c_ulonglong)]
+
+
+class _NvmlMemoryV2(ctypes.Structure):
+    """What nvidia-smi reads: the driver's reserved memory apart from ``used``. The first call counts it as used
+    (566 MiB against nvidia-smi's 363 on an idle RTX 3080 Ti)."""
+    _fields_ = [("version", ctypes.c_uint), ("total", ctypes.c_ulonglong), ("reserved", ctypes.c_ulonglong),
+                ("free", ctypes.c_ulonglong), ("used", ctypes.c_ulonglong)]
+
+
+NVML_MEMORY_V2 = ctypes.sizeof(_NvmlMemoryV2) | 2 << 24  # NVML_STRUCT_VERSION(Memory, 2)
+
+
+def _nvml_library():
+    """The NVIDIA driver's NVML library, or None (no NVIDIA driver, or macOS)."""
+    if sys.platform == "darwin":
+        return None
+    try:
+        return ctypes.CDLL("nvml.dll" if sys.platform == "win32" else "libnvidia-ml.so.1")
+    except OSError:
+        return None
+
+
+def _open_pynvml():
+    import pynvml  # nvidia-ml-py, when installed
+
+    pynvml.nvmlInit()
+    try:
+        handles = [pynvml.nvmlDeviceGetHandleByIndex(i) for i in range(pynvml.nvmlDeviceGetCount())]
+    except Exception:
+        pynvml.nvmlShutdown()
+        raise
+    if not handles:
+        pynvml.nvmlShutdown()
+        return None
+    v2 = getattr(pynvml, "nvmlMemory_v2", None)  # nvidia-ml-py 11.510 and later
+
+    def used(h) -> int:
+        if v2 is not None:
+            try:
+                return pynvml.nvmlDeviceGetMemoryInfo(h, version=v2).used
+            except Exception:  # noqa: BLE001 — a driver before 510 has only the first call
+                pass
+        return pynvml.nvmlDeviceGetMemoryInfo(h).used
+
+    return Nvml(lambda: sum(used(h) for h in handles) // 2**20, pynvml.nvmlShutdown)
+
+
+def _open_ctypes():
+    lib = _nvml_library()
+    if lib is None or lib.nvmlInit_v2() != 0:
+        return None
+    count, handles = ctypes.c_uint(0), []
+    if lib.nvmlDeviceGetCount_v2(ctypes.byref(count)) == 0:
+        for i in range(count.value):
+            h = ctypes.c_void_p()
+            if lib.nvmlDeviceGetHandleByIndex_v2(ctypes.c_uint(i), ctypes.byref(h)) == 0:
+                handles.append(h)
+    if not handles:
+        lib.nvmlShutdown()
+        return None
+
+    v2 = getattr(lib, "nvmlDeviceGetMemoryInfo_v2", None)  # drivers from 510 on
+
+    def used_one(h) -> int | None:
+        if v2 is not None:
+            mem2 = _NvmlMemoryV2(version=NVML_MEMORY_V2)
+            if v2(h, ctypes.byref(mem2)) == 0:
+                return mem2.used
+        mem = _NvmlMemory()
+        return mem.used if lib.nvmlDeviceGetMemoryInfo(h, ctypes.byref(mem)) == 0 else None
+
+    def used() -> int | None:
+        values = [used_one(h) for h in handles]
+        return None if None in values else sum(values) // 2**20
+
+    return Nvml(used, lib.nvmlShutdown)
+
+
+class Nvml:
+    """Used memory of the NVIDIA cards read through NVML inside this process, opened once and closed once.
+
+    nvidia-smi starts a process for every reading, and under WSL2 each short-lived NVML client is suspected of leaking
+    driver objects on the Windows host (microsoft/WSL#42371); a sampler at 0.5 s started thousands of them in a long
+    bench.
+    """
+
+    def __init__(self, used, close):
+        self._used, self._close = used, close
+
+    @classmethod
+    def open(cls) -> Nvml | None:
+        """pynvml (nvidia-ml-py) when installed, else the driver's own library through ctypes; None without either."""
+        for opener in (_open_pynvml, _open_ctypes):
+            try:
+                nvml = opener()
+            except Exception:  # noqa: BLE001 — not installed, no driver, no NVIDIA card: try the next, then give up
+                nvml = None
+            if nvml is not None:
+                return nvml
+        return None
+
+    def used_mb(self) -> int | None:
+        try:
+            return self._used()
+        except Exception:  # noqa: BLE001 — a reading that fails is a missing sample, not a failed bench
+            return None
+
+    def close(self) -> None:
+        try:
+            self._close()
+        except Exception:  # noqa: BLE001
+            pass
+
+
 class GpuWatch(threading.Thread):
     """Samples the used memory of the NVIDIA cards while a device runs; the peak is relative to the start.
 
     It sees the whole card, so the native engine (a separate process) and PyTorch are measured the same way.
+    It samples through NVML in this process (:class:`Nvml`). Without NVML it reads nvidia-smi only twice, at the start
+    and at the end, so the result is the memory in use at the end rather than the peak (``source`` says which).
     Other vendors give ``None``: there is no portable way to ask them.
     """
 
-    def __init__(self, every: float = 0.5, read=nvidia_used_mb):
+    def __init__(self, every: float = 0.5, read=None):
         super().__init__(daemon=True)
+        self._nvml = Nvml.open() if read is None else None
+        if read is None:
+            read = self._nvml.used_mb if self._nvml else nvidia_used_mb
+        self.continuous = read is not nvidia_used_mb
+        self.source = "nvidia-smi" if read is nvidia_used_mb else "NVML" if self._nvml else "custom"
         self.read, self.every = read, every
         self.base = read()
         self.peak = self.base
         self._stop_evt = threading.Event()
 
     def run(self) -> None:
+        if not self.continuous:  # one nvidia-smi at the start and one at the end, none in between
+            return
         while not self._stop_evt.wait(self.every):
             v = self.read()
             if v is not None and (self.peak is None or v > self.peak):
@@ -81,6 +207,9 @@ class GpuWatch(threading.Thread):
         v = self.read()
         if v is not None and (self.peak is None or v > self.peak):
             self.peak = v
+        if self._nvml is not None:
+            self._nvml.close()
+            self._nvml = None
         if self.base is None or self.peak is None:
             return None
         return max(0, self.peak - self.base) / 1024
@@ -227,6 +356,7 @@ def worker(device: str, voice_wav: str, voice_text: str | None, text: str) -> di
     res["ram_peak_gb"] = peak_ram_gb(server_pid) if server_pid else peak_ram_gb()
     res["ram_where"] = "engine process" if server_pid else "Folivox process"
     res["gpu_card_peak_gb"] = watch.finish()  # whole NVIDIA card, relative to before the model was loaded
+    res["gpu_card_source"] = watch.source
     if hasattr(engine, "close") and (device == "native" or spec.get("tts")):
         engine.close()
     if device.startswith("cuda"):
@@ -313,7 +443,9 @@ def report_text(rows: list[dict], what: str, lang: str) -> str:
                      "(neither is in the speed)")
         mem = []
         if r.get("gpu_card_peak_gb") is not None:
-            mem.append(f"NVIDIA card +{r['gpu_card_peak_gb']:.1f} GB at peak (whole card, from nvidia-smi)")
+            how = ("at the end (whole card, from nvidia-smi: no NVML for the peak)"
+                   if r.get("gpu_card_source") == "nvidia-smi" else "at peak (whole card, from NVML)")
+            mem.append(f"NVIDIA card +{r['gpu_card_peak_gb']:.1f} GB {how}")
         if r.get("peak_vram_gb") is not None:
             res = f", reserved {r['torch_reserved_gb']:.1f}" if r.get("torch_reserved_gb") is not None else ""
             tot = f" of {r['card_total_gb']:.1f} GB" if r.get("card_total_gb") else ""
