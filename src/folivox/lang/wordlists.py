@@ -8,8 +8,10 @@ function words per language are enough; short strings are not the goal (see ``de
 from __future__ import annotations
 
 # Function words, lowercase. A word may appear in several lists (de, la, in): the language with the most hits wins.
+# English "i" is the pronoun I: without it every I counted for ca/pl/hr/sv/da/nb ("and", "in") and none for English,
+# and a short first-person English text read as Catalan.
 WORDS = {
-    "en": "the and of to a in that is was he it for with his as had you not but at on her she they",
+    "en": "the and of to a in that is was he it for with his as had you not but at on her she they i",
     "de": "der die und das ist nicht ich sie es zu den mit sich auf ein eine dem war er auch",
     "fr": "le la les et des est une un que il pas du dans qui elle ne se au je sur avec",
     "es": "el la que de y los las en un una del se por con no su para es lo como pero",
