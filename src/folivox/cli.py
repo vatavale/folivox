@@ -501,7 +501,7 @@ def render(
     from folivox import diag
 
     diag.event("render started", book=diag.snippet(book.title, 30), options=diag.options_summary(opts),
-               versions=diag.report()["packages"])
+               versions=diag.packages())  # not diag.report(): it imports torch and probes CUDA (~5 s)
     try:
         result = run_render(book, opts, events)
         diag.event("render finished", seconds=round(time.time() - t0, 1))
