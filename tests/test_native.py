@@ -416,6 +416,29 @@ def test_native_fish_engine_round_trip(fake_engine, tmp_path, monkeypatch):
         eng.close()
 
 
+def test_the_s2_server_keeps_several_references(fake_engine, tmp_path, monkeypatch):
+    """A book read by several speakers alternates voices; with audio.cpp's default of one prepared reference the S2
+    server re-encodes the sample at every change of voice."""
+    from folivox.tts import builds, fish, fish_setup, licences
+
+    voice, _ = fake_engine
+    monkeypatch.setenv("FAKE_CONFIG_LOG", str(tmp_path / "configs.jsonl"))
+    monkeypatch.setattr(builds, "detect_hardware", lambda: builds.Hardware("darwin", "arm64", 64.0, 50.0))
+    monkeypatch.setattr(fish_setup, "is_ready", lambda b: True)
+    monkeypatch.setattr(licences, "require", lambda b: None)
+    monkeypatch.setattr(fish, "to_reference_wav", lambda src, dst: Path(src))
+    monkeypatch.setattr(builds, "weights_dir", lambda b: tmp_path / "w")
+    engine = fish.FishS2Engine(build="auto", runtime="native")
+    try:
+        engine.synthesize("Two voices.", voice, seed=3)
+    finally:
+        engine.close()
+    cfg = json.loads((tmp_path / "configs.jsonl").read_text(encoding="utf-8").splitlines()[-1])
+    (model,) = cfg["models"]
+    assert model["family"] == "fish_audio"
+    assert model["session_options"]["fish_audio.reference_cache_slots"] >= 4
+
+
 def test_native_fish_slower_than_mlx_is_said_so():
     from folivox.tts import builds
 
