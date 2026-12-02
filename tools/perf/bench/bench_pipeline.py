@@ -4,12 +4,12 @@ where the time went (folivox.timing's stage breakdown, the median of the repeats
 
 Run it on the GPU host (stdlib only; it drives Docker):
 
-    scripts/perf/bench/bench_pipeline.py                                 # CosyVoice 3, 3 repeats, QA on
-    scripts/perf/bench/bench_pipeline.py --engines cosyvoice3,fish-s2 --repeats 3 --label after
-    scripts/perf/bench/bench_pipeline.py --engines fish-drama3 --chapters 1 --repeats 1
-    scripts/perf/bench/bench_pipeline.py --src ../folivox-base --label before   # another checkout's code, same bench
-    scripts/perf/bench/bench_pipeline.py --profile                       # one extra run under py-spy (speedscope JSON)
-    scripts/perf/bench/bench_pipeline.py --compare results/before.json results/after.json
+    tools/perf/bench/bench_pipeline.py                                 # CosyVoice 3, 3 repeats, QA on
+    tools/perf/bench/bench_pipeline.py --engines cosyvoice3,fish-s2 --repeats 3 --label after
+    tools/perf/bench/bench_pipeline.py --engines fish-drama3 --chapters 1 --repeats 1
+    tools/perf/bench/bench_pipeline.py --src ../folivox-base --label before   # another checkout's code, same bench
+    tools/perf/bench/bench_pipeline.py --profile                       # one extra run under py-spy (speedscope JSON)
+    tools/perf/bench/bench_pipeline.py --compare results/before.json results/after.json
 
 What it does, per engine: renders the book --repeats times (a fresh work folder each time, so nothing is reused), each
 render after the studio is idle and while it holds the shared GPU lock, given back after each render with nothing

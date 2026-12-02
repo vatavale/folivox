@@ -11,14 +11,14 @@ its command line.
 | `audiocpp/` | `s2_token_check.py`: compares two bench runs' WAV takes (and generated codes, when the server build dumps them). |
 | `tags/` | `expressive_tags_spike.py`: which inline tags each engine honours, ignores or reads aloud. `autotag_spike.py`: rules and an LLM propose tags, scored against hand-tagged gold paragraphs (`autotag_gold*.json`). |
 
-Tests (CPU only, outside the default run): `uv run pytest scripts/perf/tests -q`.
+Tests (CPU only, outside the default run): `uv run pytest tools/perf/tests -q`.
 
 ## Running
 
 Most scripts run inside a throwaway container made from the Folivox image, with the studio's data volume read-only:
 
     docker run -d --name perf-sandbox --gpus all --network none --user 1000:1000 \
-      -v folivox_folivox-data:/data:ro -v "$HOME/.cache/folivox-perf/sb:/sb" -v "$PWD/scripts/perf:/perf:ro" \
+      -v folivox_folivox-data:/data:ro -v "$HOME/.cache/folivox-perf/sb:/sb" -v "$PWD/tools/perf:/perf:ro" \
       -e TMPDIR=/sb/tmp -e XDG_CACHE_HOME=/sb/cache -e HF_HUB_OFFLINE=1 \
       --entrypoint sleep ghcr.io/vatavale/folivox:cuda infinity
     docker exec perf-sandbox /opt/folivox/bin/python /perf/bench/bench_native.py --engine cosyvoice3 --out /sb/results/cv

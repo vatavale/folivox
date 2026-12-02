@@ -1,6 +1,6 @@
-"""Smoke and behaviour tests for scripts/perf (CPU only: no GPU, no network).
+"""Smoke and behaviour tests for tools/perf (CPU only: no GPU, no network).
 
-    uv run pytest scripts/perf/tests -q
+    uv run pytest tools/perf/tests -q
 """
 from __future__ import annotations
 

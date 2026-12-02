@@ -5,7 +5,7 @@ another fable) are each cut five ways, with Folivox's own packer (folivox.text.c
 200, 300, 450 and 600 characters. Every limit reads the same text, so the total time per limit compares fragment
 sizes directly. A passage may run across the paragraphs of its fable, as a fragment that joins paragraphs would.
 
-    uv run python scripts/perf/bench/make_request_path_fragments.py pg21.txt > scripts/perf/bench/request_path_fragments.json
+    uv run python tools/perf/bench/make_request_path_fragments.py pg21.txt > tools/perf/bench/request_path_fragments.json
 """
 from __future__ import annotations
 
