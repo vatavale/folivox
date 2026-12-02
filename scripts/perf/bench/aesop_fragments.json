@@ -1,0 +1,56 @@
+{
+ "source": "Aesop's Fables, translated by George Fyler Townsend (1867), public domain (Project Gutenberg #21). Wording lightly abridged.",
+ "fragments": [
+  {
+   "id": "f01",
+   "text": "A Wolf, meeting with a Lamb astray from the fold, resolved not to lay violent hands on him, but to find some plea to justify to the Lamb the Wolf's right to eat him."
+  },
+  {
+   "id": "f02",
+   "text": "The Hare one day ridiculed the short feet and slow pace of the Tortoise, who replied, laughing: \"Though you be swift as the wind, I will beat you in a race.\" The Hare, believing her assertion to be simply impossible, assented to the proposal."
+  },
+  {
+   "id": "f03",
+   "text": "A Fox one day spied a beautiful bunch of ripe grapes hanging from a vine trained along the branches of a tree. The grapes seemed ready to burst with juice, and the Fox's mouth watered as he gazed longingly at them."
+  },
+  {
+   "id": "f04",
+   "text": "A Crow, half-dead with thirst, came upon a Pitcher which had once been full of water; but when the Crow put its beak into the mouth of the Pitcher he found that only very little water was left in it, and that he could not reach far enough down to get at it."
+  },
+  {
+   "id": "f05",
+   "text": "A Lion was awakened from sleep by a Mouse running over his face. Rising up angrily, he caught him and was about to kill him, when the Mouse piteously entreated, saying: \"If you would only spare my life, I would be sure to repay your kindness.\""
+  },
+  {
+   "id": "f06",
+   "text": "The North Wind and the Sun disputed as to which was the most powerful, and agreed that he should be declared the victor who could first strip a wayfaring man of his clothes. The North Wind first tried his power and blew with all his might."
+  },
+  {
+   "id": "f07",
+   "text": "A shepherd boy, who watched a flock of sheep near a village, brought out the villagers three or four times by crying out, \"Wolf! Wolf!\" and when his neighbours came to help him, laughed at them for their pains."
+  },
+  {
+   "id": "f08",
+   "text": "In a field one summer's day a Grasshopper was hopping about, chirping and singing to its heart's content. An Ant passed by, bearing along with great toil an ear of corn he was taking to the nest."
+  },
+  {
+   "id": "f09",
+   "text": "A Dog, crossing a bridge over a stream with a piece of flesh in his mouth, saw his own shadow in the water and took it for that of another Dog, with a piece of meat double his own in size."
+  },
+  {
+   "id": "f10",
+   "text": "The Mice once called a meeting to decide on a plan to free themselves of their enemy, the Cat. At least they wished to find some way of knowing when she was coming, so they might have time to run away."
+  }
+ ],
+ "clip": {
+  "id": "c01",
+  "text": "Tortoise."
+ },
+ "subsets": {
+  "drama3": [
+   "f02",
+   "f05",
+   "f08"
+  ]
+ }
+}

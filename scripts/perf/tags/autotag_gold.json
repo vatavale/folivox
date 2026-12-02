@@ -1,0 +1,186 @@
+{
+ "note": "Hand-tagged gold set (2026-12-01), sparse policy: a tag only where the text says how a line is delivered (speech verb or adverb, or an italicised word in speech) and the tag is in the spike's list. Paragraphs not listed under tags are gold-untagged. Sample: Alice ch. VII paragraphs al000-al039, Little Women ch. 1 lw000-lw039, Pride and Prejudice ch. 1 pp000-pp029 (dialogue paragraphs only).",
+ "sample": [
+  "al000",
+  "al001",
+  "al002",
+  "al003",
+  "al004",
+  "al005",
+  "al006",
+  "al007",
+  "al008",
+  "al009",
+  "al010",
+  "al011",
+  "al012",
+  "al013",
+  "al014",
+  "al015",
+  "al016",
+  "al017",
+  "al018",
+  "al019",
+  "al020",
+  "al021",
+  "al022",
+  "al023",
+  "al024",
+  "al025",
+  "al026",
+  "al027",
+  "al028",
+  "al029",
+  "al030",
+  "al031",
+  "al032",
+  "al033",
+  "al034",
+  "al035",
+  "al036",
+  "al037",
+  "al038",
+  "al039",
+  "lw000",
+  "lw001",
+  "lw002",
+  "lw003",
+  "lw004",
+  "lw005",
+  "lw006",
+  "lw007",
+  "lw008",
+  "lw009",
+  "lw010",
+  "lw011",
+  "lw012",
+  "lw013",
+  "lw014",
+  "lw015",
+  "lw016",
+  "lw017",
+  "lw018",
+  "lw019",
+  "lw020",
+  "lw021",
+  "lw022",
+  "lw023",
+  "lw024",
+  "lw025",
+  "lw026",
+  "lw027",
+  "lw028",
+  "lw029",
+  "lw030",
+  "lw031",
+  "lw032",
+  "lw033",
+  "lw034",
+  "lw035",
+  "lw036",
+  "lw037",
+  "lw038",
+  "lw039",
+  "pp000",
+  "pp001",
+  "pp002",
+  "pp003",
+  "pp004",
+  "pp005",
+  "pp006",
+  "pp007",
+  "pp008",
+  "pp009",
+  "pp010",
+  "pp011",
+  "pp012",
+  "pp013",
+  "pp014",
+  "pp015",
+  "pp016",
+  "pp017",
+  "pp018",
+  "pp019",
+  "pp020",
+  "pp021",
+  "pp022",
+  "pp023",
+  "pp024",
+  "pp025",
+  "pp026",
+  "pp027",
+  "pp028",
+  "pp029"
+ ],
+ "tags": {
+  "lw001": [
+   "sigh"
+  ],
+  "lw004": [
+   "sad"
+  ],
+  "lw007": [
+   "sigh"
+  ],
+  "lw012": [
+   "sigh"
+  ],
+  "lw014": [
+   "laughing"
+  ],
+  "pp003": [
+   "emphasis"
+  ],
+  "pp013": [
+   "emphasis"
+  ],
+  "pp015": [
+   "emphasis"
+  ],
+  "pp019": [
+   "emphasis"
+  ],
+  "pp021": [
+   "emphasis"
+  ],
+  "al001": [
+   "emphasis",
+   "angry"
+  ],
+  "al005": [
+   "angry"
+  ],
+  "al007": [
+   "emphasis"
+  ],
+  "al018": [
+   "low voice"
+  ],
+  "al019": [
+   "emphasis"
+  ],
+  "al022": [
+   "sigh",
+   "angry"
+  ],
+  "al023": [
+   "emphasis"
+  ],
+  "al025": [
+   "emphasis"
+  ],
+  "al027": [
+   "low voice",
+   "emphasis"
+  ],
+  "al029": [
+   "emphasis"
+  ],
+  "al037": [
+   "sigh"
+  ],
+  "al038": [
+   "emphasis"
+  ]
+ }
+}

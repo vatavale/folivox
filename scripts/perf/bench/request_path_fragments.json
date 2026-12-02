@@ -1,0 +1,964 @@
+{
+ "source": "Aesop's Fables, translated by George Fyler Townsend (Project Gutenberg #21), public domain; normalised with folivox.lang en, cut with folivox.text.chunk.pack",
+ "limits": [
+  100,
+  200,
+  300,
+  450,
+  600
+ ],
+ "passages": [
+  "WOLF, meeting with a Lamb astray from the fold, resolved not to lay violent hands on him, but to find some plea to justify to the Lamb the Wolf's right to eat him. He thus addressed him: Sirrah, last year you grossly insulted me. Indeed, bleated the Lamb in a mournful tone of voice, I was not then born. Then said the Wolf, You feed in my pasture. No, good sir, replied the Lamb, I have not yet tasted grass. Again said the Wolf, You drink of my well. No, exclaimed the Lamb, I never yet drank water, for as yet my mother's milk is both food and drink to me. Upon which the Wolf seized him and ate him up, saying, Well!",
+  "A FATHER had a family of sons who were perpetually quarreling among themselves. When he failed to heal their disputes by his exhortations, he determined to give them a practical illustration of the evils of disunion; and for this purpose he one day told them to bring him a bundle of sticks. When they had done so, he placed the faggot into the hands of each of them in succession, and ordered them to break it in pieces. They tried with all their strength, and were not able to do it. He next opened the faggot, took the sticks separately, one by one, and again put them into his sons hands, upon which they broke them easily.",
+  "A BAT who fell upon the ground and was caught by a Weasel pleaded to be spared his life. The Weasel refused, saying that he was by nature the enemy of all birds. The Bat assured him that he was not a bird, but a mouse, and thus was set free. Shortly afterwards the Bat again fell to the ground and was caught by another Weasel, whom he likewise entreated not to eat him. The Weasel said that he had a special hostility to mice. The Bat assured him that he was not a mouse, but a bat, and thus a second time escaped. It is wise to turn circumstances to good account.",
+  "THE BEASTS of the field and forest had a Lion as their king. He was neither wrathful, cruel, nor tyrannical, but just and gentle as a king could be. During his reign he made a royal proclamation for a general assembly of all the birds and beasts, and drew up conditions for a universal league, in which the Wolf and the Lamb, the Panther and the Kid, the Tiger and the Stag, the Dog and the Hare, should live together in perfect peace and amity. The Hare said, Oh, how I have longed to see this day, in which the weak shall take their place with impunity by the side of the strong. And after the Hare said this, he ran for his life.",
+  "THE ASS and the Fox, having entered into partnership together for their mutual protection, went out into the forest to hunt. They had not proceeded far when they met a Lion. The Fox, seeing imminent danger, approached the Lion and promised to contrive for him the capture of the Ass if the Lion would pledge his word not to harm the Fox. Then, upon assuring the Ass that he would not be injured, the Fox led him to a deep pit and arranged that he should fall into it. The Lion, seeing that the Ass was secured, immediately clutched the Fox, and attacked the Ass at his leisure.",
+  "A MAN and a Lion traveled together through the forest. They soon began to boast of their respective superiority to each other in strength and prowess. As they were disputing, they passed a statue carved in stone, which represented a Lion strangled by a Man. The traveler pointed to it and said: See there! How strong we are, and how we prevail over even the king of beasts. The Lion replied: This statue was made by one of you men. If we Lions knew how to erect statues, you would see the Man placed under the paw of the Lion. One story is good, till another is told.",
+  "SOME CRANES made their feeding grounds on some plowlands newly sown with wheat. For a long time the Farmer, brandishing an empty sling, chased them away by the terror he inspired; but when the birds found that the sling was only swung in the air, they ceased to take any notice of it and would not move. The Farmer, on seeing this, charged his sling with stones, and killed a great number. The remaining birds at once forsook his fields, crying to each other, It is time for us to be off to Liliput: for this man is no longer content to scare us, but begins to show us in earnest what he can do. If words suffice not, blows must follow.",
+  "A LION, unable from old age and infirmities to provide himself with food by force, resolved to do so by artifice. He returned to his den, and lying down there, pretended to be sick, taking care that his sickness should be publicly known. The beasts expressed their sorrow, and came one by one to his den, where the Lion devoured them. After many of the beasts had thus disappeared, the Fox discovered the trick and presenting himself to the Lion, stood on the outside of the cave, at a respectful distance, and asked him how he was. I am very middling, replied the Lion, but why do you stand without? Pray enter within to talk with me."
+ ],
+ "fragments": [
+  {
+   "id": "P1-M100-1",
+   "passage": 1,
+   "limit": 100,
+   "text": "WOLF, meeting with a Lamb astray from the fold, resolved not to lay violent hands on him,"
+  },
+  {
+   "id": "P1-M100-2",
+   "passage": 1,
+   "limit": 100,
+   "text": "but to find some plea to justify to the Lamb the Wolf's right to eat him."
+  },
+  {
+   "id": "P1-M100-3",
+   "passage": 1,
+   "limit": 100,
+   "text": "He thus addressed him: Sirrah, last year you grossly insulted me."
+  },
+  {
+   "id": "P1-M100-4",
+   "passage": 1,
+   "limit": 100,
+   "text": "Indeed, bleated the Lamb in a mournful tone of voice, I was not then born."
+  },
+  {
+   "id": "P1-M100-5",
+   "passage": 1,
+   "limit": 100,
+   "text": "Then said the Wolf, You feed in my pasture."
+  },
+  {
+   "id": "P1-M100-6",
+   "passage": 1,
+   "limit": 100,
+   "text": "No, good sir, replied the Lamb, I have not yet tasted grass."
+  },
+  {
+   "id": "P1-M100-7",
+   "passage": 1,
+   "limit": 100,
+   "text": "Again said the Wolf, You drink of my well. No, exclaimed the Lamb, I never yet drank water,"
+  },
+  {
+   "id": "P1-M100-8",
+   "passage": 1,
+   "limit": 100,
+   "text": "for as yet my mother's milk is both food and drink to me."
+  },
+  {
+   "id": "P1-M100-9",
+   "passage": 1,
+   "limit": 100,
+   "text": "Upon which the Wolf seized him and ate him up, saying, Well!"
+  },
+  {
+   "id": "P1-M200-1",
+   "passage": 1,
+   "limit": 200,
+   "text": "WOLF, meeting with a Lamb astray from the fold, resolved not to lay violent hands on him, but to find some plea to justify to the Lamb the Wolf's right to eat him."
+  },
+  {
+   "id": "P1-M200-2",
+   "passage": 1,
+   "limit": 200,
+   "text": "He thus addressed him: Sirrah, last year you grossly insulted me. Indeed, bleated the Lamb in a mournful tone of voice, I was not then born. Then said the Wolf, You feed in my pasture."
+  },
+  {
+   "id": "P1-M200-3",
+   "passage": 1,
+   "limit": 200,
+   "text": "No, good sir, replied the Lamb, I have not yet tasted grass. Again said the Wolf, You drink of my well."
+  },
+  {
+   "id": "P1-M200-4",
+   "passage": 1,
+   "limit": 200,
+   "text": "No, exclaimed the Lamb, I never yet drank water, for as yet my mother's milk is both food and drink to me. Upon which the Wolf seized him and ate him up, saying, Well!"
+  },
+  {
+   "id": "P1-M300-1",
+   "passage": 1,
+   "limit": 300,
+   "text": "WOLF, meeting with a Lamb astray from the fold, resolved not to lay violent hands on him, but to find some plea to justify to the Lamb the Wolf's right to eat him. He thus addressed him: Sirrah, last year you grossly insulted me."
+  },
+  {
+   "id": "P1-M300-2",
+   "passage": 1,
+   "limit": 300,
+   "text": "Indeed, bleated the Lamb in a mournful tone of voice, I was not then born. Then said the Wolf, You feed in my pasture. No, good sir, replied the Lamb, I have not yet tasted grass. Again said the Wolf, You drink of my well."
+  },
+  {
+   "id": "P1-M300-3",
+   "passage": 1,
+   "limit": 300,
+   "text": "No, exclaimed the Lamb, I never yet drank water, for as yet my mother's milk is both food and drink to me. Upon which the Wolf seized him and ate him up, saying, Well!"
+  },
+  {
+   "id": "P1-M450-1",
+   "passage": 1,
+   "limit": 450,
+   "text": "WOLF, meeting with a Lamb astray from the fold, resolved not to lay violent hands on him, but to find some plea to justify to the Lamb the Wolf's right to eat him. He thus addressed him: Sirrah, last year you grossly insulted me. Indeed, bleated the Lamb in a mournful tone of voice, I was not then born. Then said the Wolf, You feed in my pasture. No, good sir, replied the Lamb, I have not yet tasted grass."
+  },
+  {
+   "id": "P1-M450-2",
+   "passage": 1,
+   "limit": 450,
+   "text": "Again said the Wolf, You drink of my well. No, exclaimed the Lamb, I never yet drank water, for as yet my mother's milk is both food and drink to me. Upon which the Wolf seized him and ate him up, saying, Well!"
+  },
+  {
+   "id": "P1-M600-1",
+   "passage": 1,
+   "limit": 600,
+   "text": "WOLF, meeting with a Lamb astray from the fold, resolved not to lay violent hands on him, but to find some plea to justify to the Lamb the Wolf's right to eat him. He thus addressed him: Sirrah, last year you grossly insulted me. Indeed, bleated the Lamb in a mournful tone of voice, I was not then born. Then said the Wolf, You feed in my pasture. No, good sir, replied the Lamb, I have not yet tasted grass. Again said the Wolf, You drink of my well. No, exclaimed the Lamb, I never yet drank water, for as yet my mother's milk is both food and drink to me."
+  },
+  {
+   "id": "P1-M600-2",
+   "passage": 1,
+   "limit": 600,
+   "text": "Upon which the Wolf seized him and ate him up, saying, Well!"
+  },
+  {
+   "id": "P2-M100-1",
+   "passage": 2,
+   "limit": 100,
+   "text": "A FATHER had a family of sons who were perpetually quarreling among themselves."
+  },
+  {
+   "id": "P2-M100-2",
+   "passage": 2,
+   "limit": 100,
+   "text": "When he failed to heal their disputes by his exhortations,"
+  },
+  {
+   "id": "P2-M100-3",
+   "passage": 2,
+   "limit": 100,
+   "text": "he determined to give them a practical illustration of the evils of disunion;"
+  },
+  {
+   "id": "P2-M100-4",
+   "passage": 2,
+   "limit": 100,
+   "text": "and for this purpose he one day told them to bring him a bundle of sticks."
+  },
+  {
+   "id": "P2-M100-5",
+   "passage": 2,
+   "limit": 100,
+   "text": "When they had done so, he placed the faggot into the hands of each of them in succession,"
+  },
+  {
+   "id": "P2-M100-6",
+   "passage": 2,
+   "limit": 100,
+   "text": "and ordered them to break it in pieces."
+  },
+  {
+   "id": "P2-M100-7",
+   "passage": 2,
+   "limit": 100,
+   "text": "They tried with all their strength, and were not able to do it."
+  },
+  {
+   "id": "P2-M100-8",
+   "passage": 2,
+   "limit": 100,
+   "text": "He next opened the faggot, took the sticks separately, one by one,"
+  },
+  {
+   "id": "P2-M100-9",
+   "passage": 2,
+   "limit": 100,
+   "text": "and again put them into his sons hands, upon which they broke them easily."
+  },
+  {
+   "id": "P2-M200-1",
+   "passage": 2,
+   "limit": 200,
+   "text": "A FATHER had a family of sons who were perpetually quarreling among themselves."
+  },
+  {
+   "id": "P2-M200-2",
+   "passage": 2,
+   "limit": 200,
+   "text": "When he failed to heal their disputes by his exhortations, he determined to give them a practical illustration of the evils of disunion;"
+  },
+  {
+   "id": "P2-M200-3",
+   "passage": 2,
+   "limit": 200,
+   "text": "and for this purpose he one day told them to bring him a bundle of sticks."
+  },
+  {
+   "id": "P2-M200-4",
+   "passage": 2,
+   "limit": 200,
+   "text": "When they had done so, he placed the faggot into the hands of each of them in succession, and ordered them to break it in pieces. They tried with all their strength, and were not able to do it."
+  },
+  {
+   "id": "P2-M200-5",
+   "passage": 2,
+   "limit": 200,
+   "text": "He next opened the faggot, took the sticks separately, one by one, and again put them into his sons hands, upon which they broke them easily."
+  },
+  {
+   "id": "P2-M300-1",
+   "passage": 2,
+   "limit": 300,
+   "text": "A FATHER had a family of sons who were perpetually quarreling among themselves. When he failed to heal their disputes by his exhortations, he determined to give them a practical illustration of the evils of disunion; and for this purpose he one day told them to bring him a bundle of sticks."
+  },
+  {
+   "id": "P2-M300-2",
+   "passage": 2,
+   "limit": 300,
+   "text": "When they had done so, he placed the faggot into the hands of each of them in succession, and ordered them to break it in pieces. They tried with all their strength, and were not able to do it."
+  },
+  {
+   "id": "P2-M300-3",
+   "passage": 2,
+   "limit": 300,
+   "text": "He next opened the faggot, took the sticks separately, one by one, and again put them into his sons hands, upon which they broke them easily."
+  },
+  {
+   "id": "P2-M450-1",
+   "passage": 2,
+   "limit": 450,
+   "text": "A FATHER had a family of sons who were perpetually quarreling among themselves. When he failed to heal their disputes by his exhortations, he determined to give them a practical illustration of the evils of disunion; and for this purpose he one day told them to bring him a bundle of sticks. When they had done so, he placed the faggot into the hands of each of them in succession, and ordered them to break it in pieces."
+  },
+  {
+   "id": "P2-M450-2",
+   "passage": 2,
+   "limit": 450,
+   "text": "They tried with all their strength, and were not able to do it. He next opened the faggot, took the sticks separately, one by one, and again put them into his sons hands, upon which they broke them easily."
+  },
+  {
+   "id": "P2-M600-1",
+   "passage": 2,
+   "limit": 600,
+   "text": "A FATHER had a family of sons who were perpetually quarreling among themselves. When he failed to heal their disputes by his exhortations, he determined to give them a practical illustration of the evils of disunion; and for this purpose he one day told them to bring him a bundle of sticks. When they had done so, he placed the faggot into the hands of each of them in succession, and ordered them to break it in pieces. They tried with all their strength, and were not able to do it."
+  },
+  {
+   "id": "P2-M600-2",
+   "passage": 2,
+   "limit": 600,
+   "text": "He next opened the faggot, took the sticks separately, one by one, and again put them into his sons hands, upon which they broke them easily."
+  },
+  {
+   "id": "P3-M100-1",
+   "passage": 3,
+   "limit": 100,
+   "text": "A BAT who fell upon the ground and was caught by a Weasel pleaded to be spared his life."
+  },
+  {
+   "id": "P3-M100-2",
+   "passage": 3,
+   "limit": 100,
+   "text": "The Weasel refused, saying that he was by nature the enemy of all birds."
+  },
+  {
+   "id": "P3-M100-3",
+   "passage": 3,
+   "limit": 100,
+   "text": "The Bat assured him that he was not a bird, but a mouse, and thus was set free."
+  },
+  {
+   "id": "P3-M100-4",
+   "passage": 3,
+   "limit": 100,
+   "text": "Shortly afterwards the Bat again fell to the ground and was caught by another Weasel,"
+  },
+  {
+   "id": "P3-M100-5",
+   "passage": 3,
+   "limit": 100,
+   "text": "whom he likewise entreated not to eat him. The Weasel said that he had a special hostility to mice."
+  },
+  {
+   "id": "P3-M100-6",
+   "passage": 3,
+   "limit": 100,
+   "text": "The Bat assured him that he was not a mouse, but a bat, and thus a second time escaped."
+  },
+  {
+   "id": "P3-M100-7",
+   "passage": 3,
+   "limit": 100,
+   "text": "It is wise to turn circumstances to good account."
+  },
+  {
+   "id": "P3-M200-1",
+   "passage": 3,
+   "limit": 200,
+   "text": "A BAT who fell upon the ground and was caught by a Weasel pleaded to be spared his life. The Weasel refused, saying that he was by nature the enemy of all birds."
+  },
+  {
+   "id": "P3-M200-2",
+   "passage": 3,
+   "limit": 200,
+   "text": "The Bat assured him that he was not a bird, but a mouse, and thus was set free."
+  },
+  {
+   "id": "P3-M200-3",
+   "passage": 3,
+   "limit": 200,
+   "text": "Shortly afterwards the Bat again fell to the ground and was caught by another Weasel, whom he likewise entreated not to eat him. The Weasel said that he had a special hostility to mice."
+  },
+  {
+   "id": "P3-M200-4",
+   "passage": 3,
+   "limit": 200,
+   "text": "The Bat assured him that he was not a mouse, but a bat, and thus a second time escaped. It is wise to turn circumstances to good account."
+  },
+  {
+   "id": "P3-M300-1",
+   "passage": 3,
+   "limit": 300,
+   "text": "A BAT who fell upon the ground and was caught by a Weasel pleaded to be spared his life. The Weasel refused, saying that he was by nature the enemy of all birds. The Bat assured him that he was not a bird, but a mouse, and thus was set free."
+  },
+  {
+   "id": "P3-M300-2",
+   "passage": 3,
+   "limit": 300,
+   "text": "Shortly afterwards the Bat again fell to the ground and was caught by another Weasel, whom he likewise entreated not to eat him. The Weasel said that he had a special hostility to mice. The Bat assured him that he was not a mouse, but a bat, and thus a second time escaped."
+  },
+  {
+   "id": "P3-M300-3",
+   "passage": 3,
+   "limit": 300,
+   "text": "It is wise to turn circumstances to good account."
+  },
+  {
+   "id": "P3-M450-1",
+   "passage": 3,
+   "limit": 450,
+   "text": "A BAT who fell upon the ground and was caught by a Weasel pleaded to be spared his life. The Weasel refused, saying that he was by nature the enemy of all birds. The Bat assured him that he was not a bird, but a mouse, and thus was set free. Shortly afterwards the Bat again fell to the ground and was caught by another Weasel, whom he likewise entreated not to eat him. The Weasel said that he had a special hostility to mice."
+  },
+  {
+   "id": "P3-M450-2",
+   "passage": 3,
+   "limit": 450,
+   "text": "The Bat assured him that he was not a mouse, but a bat, and thus a second time escaped. It is wise to turn circumstances to good account."
+  },
+  {
+   "id": "P3-M600-1",
+   "passage": 3,
+   "limit": 600,
+   "text": "A BAT who fell upon the ground and was caught by a Weasel pleaded to be spared his life. The Weasel refused, saying that he was by nature the enemy of all birds. The Bat assured him that he was not a bird, but a mouse, and thus was set free. Shortly afterwards the Bat again fell to the ground and was caught by another Weasel, whom he likewise entreated not to eat him. The Weasel said that he had a special hostility to mice. The Bat assured him that he was not a mouse, but a bat, and thus a second time escaped. It is wise to turn circumstances to good account."
+  },
+  {
+   "id": "P4-M100-1",
+   "passage": 4,
+   "limit": 100,
+   "text": "THE BEASTS of the field and forest had a Lion as their king."
+  },
+  {
+   "id": "P4-M100-2",
+   "passage": 4,
+   "limit": 100,
+   "text": "He was neither wrathful, cruel, nor tyrannical, but just and gentle as a king could be."
+  },
+  {
+   "id": "P4-M100-3",
+   "passage": 4,
+   "limit": 100,
+   "text": "During his reign he made a royal proclamation for a general assembly of all the birds and beasts,"
+  },
+  {
+   "id": "P4-M100-4",
+   "passage": 4,
+   "limit": 100,
+   "text": "and drew up conditions for a universal league, in which the Wolf and the Lamb,"
+  },
+  {
+   "id": "P4-M100-5",
+   "passage": 4,
+   "limit": 100,
+   "text": "the Panther and the Kid, the Tiger and the Stag, the Dog and the Hare,"
+  },
+  {
+   "id": "P4-M100-6",
+   "passage": 4,
+   "limit": 100,
+   "text": "should live together in perfect peace and amity."
+  },
+  {
+   "id": "P4-M100-7",
+   "passage": 4,
+   "limit": 100,
+   "text": "The Hare said, Oh, how I have longed to see this day,"
+  },
+  {
+   "id": "P4-M100-8",
+   "passage": 4,
+   "limit": 100,
+   "text": "in which the weak shall take their place with impunity by the side of the strong."
+  },
+  {
+   "id": "P4-M100-9",
+   "passage": 4,
+   "limit": 100,
+   "text": "And after the Hare said this, he ran for his life."
+  },
+  {
+   "id": "P4-M200-1",
+   "passage": 4,
+   "limit": 200,
+   "text": "THE BEASTS of the field and forest had a Lion as their king. He was neither wrathful, cruel, nor tyrannical, but just and gentle as a king could be."
+  },
+  {
+   "id": "P4-M200-2",
+   "passage": 4,
+   "limit": 200,
+   "text": "During his reign he made a royal proclamation for a general assembly of all the birds and beasts, and drew up conditions for a universal league, in which the Wolf and the Lamb,"
+  },
+  {
+   "id": "P4-M200-3",
+   "passage": 4,
+   "limit": 200,
+   "text": "the Panther and the Kid, the Tiger and the Stag, the Dog and the Hare, should live together in perfect peace and amity."
+  },
+  {
+   "id": "P4-M200-4",
+   "passage": 4,
+   "limit": 200,
+   "text": "The Hare said, Oh, how I have longed to see this day, in which the weak shall take their place with impunity by the side of the strong. And after the Hare said this, he ran for his life."
+  },
+  {
+   "id": "P4-M300-1",
+   "passage": 4,
+   "limit": 300,
+   "text": "THE BEASTS of the field and forest had a Lion as their king. He was neither wrathful, cruel, nor tyrannical, but just and gentle as a king could be."
+  },
+  {
+   "id": "P4-M300-2",
+   "passage": 4,
+   "limit": 300,
+   "text": "During his reign he made a royal proclamation for a general assembly of all the birds and beasts, and drew up conditions for a universal league, in which the Wolf and the Lamb, the Panther and the Kid, the Tiger and the Stag, the Dog and the Hare, should live together in perfect peace and amity."
+  },
+  {
+   "id": "P4-M300-3",
+   "passage": 4,
+   "limit": 300,
+   "text": "The Hare said, Oh, how I have longed to see this day, in which the weak shall take their place with impunity by the side of the strong. And after the Hare said this, he ran for his life."
+  },
+  {
+   "id": "P4-M450-1",
+   "passage": 4,
+   "limit": 450,
+   "text": "THE BEASTS of the field and forest had a Lion as their king. He was neither wrathful, cruel, nor tyrannical, but just and gentle as a king could be. During his reign he made a royal proclamation for a general assembly of all the birds and beasts, and drew up conditions for a universal league, in which the Wolf and the Lamb, the Panther and the Kid, the Tiger and the Stag, the Dog and the Hare, should live together in perfect peace and amity."
+  },
+  {
+   "id": "P4-M450-2",
+   "passage": 4,
+   "limit": 450,
+   "text": "The Hare said, Oh, how I have longed to see this day, in which the weak shall take their place with impunity by the side of the strong. And after the Hare said this, he ran for his life."
+  },
+  {
+   "id": "P4-M600-1",
+   "passage": 4,
+   "limit": 600,
+   "text": "THE BEASTS of the field and forest had a Lion as their king. He was neither wrathful, cruel, nor tyrannical, but just and gentle as a king could be. During his reign he made a royal proclamation for a general assembly of all the birds and beasts, and drew up conditions for a universal league, in which the Wolf and the Lamb, the Panther and the Kid, the Tiger and the Stag, the Dog and the Hare, should live together in perfect peace and amity. The Hare said, Oh, how I have longed to see this day, in which the weak shall take their place with impunity by the side of the strong."
+  },
+  {
+   "id": "P4-M600-2",
+   "passage": 4,
+   "limit": 600,
+   "text": "And after the Hare said this, he ran for his life."
+  },
+  {
+   "id": "P5-M100-1",
+   "passage": 5,
+   "limit": 100,
+   "text": "THE ASS and the Fox, having entered into partnership together for their mutual protection,"
+  },
+  {
+   "id": "P5-M100-2",
+   "passage": 5,
+   "limit": 100,
+   "text": "went out into the forest to hunt. They had not proceeded far when they met a Lion."
+  },
+  {
+   "id": "P5-M100-3",
+   "passage": 5,
+   "limit": 100,
+   "text": "The Fox, seeing imminent danger,"
+  },
+  {
+   "id": "P5-M100-4",
+   "passage": 5,
+   "limit": 100,
+   "text": "approached the Lion and promised to contrive for him the capture of the"
+  },
+  {
+   "id": "P5-M100-5",
+   "passage": 5,
+   "limit": 100,
+   "text": "Ass if the Lion would pledge his word not to harm the Fox."
+  },
+  {
+   "id": "P5-M100-6",
+   "passage": 5,
+   "limit": 100,
+   "text": "Then, upon assuring the Ass that he would not be injured,"
+  },
+  {
+   "id": "P5-M100-7",
+   "passage": 5,
+   "limit": 100,
+   "text": "the Fox led him to a deep pit and arranged that he should fall into it."
+  },
+  {
+   "id": "P5-M100-8",
+   "passage": 5,
+   "limit": 100,
+   "text": "The Lion, seeing that the Ass was secured, immediately clutched the Fox,"
+  },
+  {
+   "id": "P5-M100-9",
+   "passage": 5,
+   "limit": 100,
+   "text": "and attacked the Ass at his leisure."
+  },
+  {
+   "id": "P5-M200-1",
+   "passage": 5,
+   "limit": 200,
+   "text": "THE ASS and the Fox, having entered into partnership together for their mutual protection, went out into the forest to hunt. They had not proceeded far when they met a Lion."
+  },
+  {
+   "id": "P5-M200-2",
+   "passage": 5,
+   "limit": 200,
+   "text": "The Fox, seeing imminent danger, approached the Lion and promised to contrive for him the capture of the Ass if the Lion would pledge his word not to harm the Fox."
+  },
+  {
+   "id": "P5-M200-3",
+   "passage": 5,
+   "limit": 200,
+   "text": "Then, upon assuring the Ass that he would not be injured, the Fox led him to a deep pit and arranged that he should fall into it."
+  },
+  {
+   "id": "P5-M200-4",
+   "passage": 5,
+   "limit": 200,
+   "text": "The Lion, seeing that the Ass was secured, immediately clutched the Fox, and attacked the Ass at his leisure."
+  },
+  {
+   "id": "P5-M300-1",
+   "passage": 5,
+   "limit": 300,
+   "text": "THE ASS and the Fox, having entered into partnership together for their mutual protection, went out into the forest to hunt. They had not proceeded far when they met a Lion."
+  },
+  {
+   "id": "P5-M300-2",
+   "passage": 5,
+   "limit": 300,
+   "text": "The Fox, seeing imminent danger, approached the Lion and promised to contrive for him the capture of the Ass if the Lion would pledge his word not to harm the Fox. Then, upon assuring the Ass that he would not be injured, the Fox led him to a deep pit and arranged that he should fall into it."
+  },
+  {
+   "id": "P5-M300-3",
+   "passage": 5,
+   "limit": 300,
+   "text": "The Lion, seeing that the Ass was secured, immediately clutched the Fox, and attacked the Ass at his leisure."
+  },
+  {
+   "id": "P5-M450-1",
+   "passage": 5,
+   "limit": 450,
+   "text": "THE ASS and the Fox, having entered into partnership together for their mutual protection, went out into the forest to hunt. They had not proceeded far when they met a Lion. The Fox, seeing imminent danger, approached the Lion and promised to contrive for him the capture of the Ass if the Lion would pledge his word not to harm the Fox."
+  },
+  {
+   "id": "P5-M450-2",
+   "passage": 5,
+   "limit": 450,
+   "text": "Then, upon assuring the Ass that he would not be injured, the Fox led him to a deep pit and arranged that he should fall into it. The Lion, seeing that the Ass was secured, immediately clutched the Fox, and attacked the Ass at his leisure."
+  },
+  {
+   "id": "P5-M600-1",
+   "passage": 5,
+   "limit": 600,
+   "text": "THE ASS and the Fox, having entered into partnership together for their mutual protection, went out into the forest to hunt. They had not proceeded far when they met a Lion. The Fox, seeing imminent danger, approached the Lion and promised to contrive for him the capture of the Ass if the Lion would pledge his word not to harm the Fox. Then, upon assuring the Ass that he would not be injured, the Fox led him to a deep pit and arranged that he should fall into it. The Lion, seeing that the Ass was secured, immediately clutched the Fox, and attacked the Ass at his leisure."
+  },
+  {
+   "id": "P6-M100-1",
+   "passage": 6,
+   "limit": 100,
+   "text": "A MAN and a Lion traveled together through the forest."
+  },
+  {
+   "id": "P6-M100-2",
+   "passage": 6,
+   "limit": 100,
+   "text": "They soon began to boast of their respective superiority to each other in strength and prowess."
+  },
+  {
+   "id": "P6-M100-3",
+   "passage": 6,
+   "limit": 100,
+   "text": "As they were disputing, they passed a statue carved in stone,"
+  },
+  {
+   "id": "P6-M100-4",
+   "passage": 6,
+   "limit": 100,
+   "text": "which represented a Lion strangled by a Man. The traveler pointed to it and said: See there!"
+  },
+  {
+   "id": "P6-M100-5",
+   "passage": 6,
+   "limit": 100,
+   "text": "How strong we are, and how we prevail over even the king of beasts."
+  },
+  {
+   "id": "P6-M100-6",
+   "passage": 6,
+   "limit": 100,
+   "text": "The Lion replied: This statue was made by one of you men."
+  },
+  {
+   "id": "P6-M100-7",
+   "passage": 6,
+   "limit": 100,
+   "text": "If we Lions knew how to erect statues, you would see the Man placed under the paw of the Lion."
+  },
+  {
+   "id": "P6-M100-8",
+   "passage": 6,
+   "limit": 100,
+   "text": "One story is good, till another is told."
+  },
+  {
+   "id": "P6-M200-1",
+   "passage": 6,
+   "limit": 200,
+   "text": "A MAN and a Lion traveled together through the forest. They soon began to boast of their respective superiority to each other in strength and prowess."
+  },
+  {
+   "id": "P6-M200-2",
+   "passage": 6,
+   "limit": 200,
+   "text": "As they were disputing, they passed a statue carved in stone, which represented a Lion strangled by a Man. The traveler pointed to it and said: See there!"
+  },
+  {
+   "id": "P6-M200-3",
+   "passage": 6,
+   "limit": 200,
+   "text": "How strong we are, and how we prevail over even the king of beasts. The Lion replied: This statue was made by one of you men."
+  },
+  {
+   "id": "P6-M200-4",
+   "passage": 6,
+   "limit": 200,
+   "text": "If we Lions knew how to erect statues, you would see the Man placed under the paw of the Lion. One story is good, till another is told."
+  },
+  {
+   "id": "P6-M300-1",
+   "passage": 6,
+   "limit": 300,
+   "text": "A MAN and a Lion traveled together through the forest. They soon began to boast of their respective superiority to each other in strength and prowess. As they were disputing, they passed a statue carved in stone, which represented a Lion strangled by a Man."
+  },
+  {
+   "id": "P6-M300-2",
+   "passage": 6,
+   "limit": 300,
+   "text": "The traveler pointed to it and said: See there! How strong we are, and how we prevail over even the king of beasts. The Lion replied: This statue was made by one of you men. If we Lions knew how to erect statues, you would see the Man placed under the paw of the Lion."
+  },
+  {
+   "id": "P6-M300-3",
+   "passage": 6,
+   "limit": 300,
+   "text": "One story is good, till another is told."
+  },
+  {
+   "id": "P6-M450-1",
+   "passage": 6,
+   "limit": 450,
+   "text": "A MAN and a Lion traveled together through the forest. They soon began to boast of their respective superiority to each other in strength and prowess. As they were disputing, they passed a statue carved in stone, which represented a Lion strangled by a Man. The traveler pointed to it and said: See there! How strong we are, and how we prevail over even the king of beasts. The Lion replied: This statue was made by one of you men."
+  },
+  {
+   "id": "P6-M450-2",
+   "passage": 6,
+   "limit": 450,
+   "text": "If we Lions knew how to erect statues, you would see the Man placed under the paw of the Lion. One story is good, till another is told."
+  },
+  {
+   "id": "P6-M600-1",
+   "passage": 6,
+   "limit": 600,
+   "text": "A MAN and a Lion traveled together through the forest. They soon began to boast of their respective superiority to each other in strength and prowess. As they were disputing, they passed a statue carved in stone, which represented a Lion strangled by a Man. The traveler pointed to it and said: See there! How strong we are, and how we prevail over even the king of beasts. The Lion replied: This statue was made by one of you men. If we Lions knew how to erect statues, you would see the Man placed under the paw of the Lion. One story is good, till another is told."
+  },
+  {
+   "id": "P7-M100-1",
+   "passage": 7,
+   "limit": 100,
+   "text": "SOME CRANES made their feeding grounds on some plowlands newly sown with wheat."
+  },
+  {
+   "id": "P7-M100-2",
+   "passage": 7,
+   "limit": 100,
+   "text": "For a long time the Farmer, brandishing an empty sling, chased them away by the terror he inspired;"
+  },
+  {
+   "id": "P7-M100-3",
+   "passage": 7,
+   "limit": 100,
+   "text": "but when the birds found that the sling was only swung in the air,"
+  },
+  {
+   "id": "P7-M100-4",
+   "passage": 7,
+   "limit": 100,
+   "text": "they ceased to take any notice of it and would not move."
+  },
+  {
+   "id": "P7-M100-5",
+   "passage": 7,
+   "limit": 100,
+   "text": "The Farmer, on seeing this, charged his sling with stones, and killed a great number."
+  },
+  {
+   "id": "P7-M100-6",
+   "passage": 7,
+   "limit": 100,
+   "text": "The remaining birds at once forsook his fields, crying to each other,"
+  },
+  {
+   "id": "P7-M100-7",
+   "passage": 7,
+   "limit": 100,
+   "text": "It is time for us to be off to Liliput: for this man is no longer content to scare us,"
+  },
+  {
+   "id": "P7-M100-8",
+   "passage": 7,
+   "limit": 100,
+   "text": "but begins to show us in earnest what he can do. If words suffice not, blows must follow."
+  },
+  {
+   "id": "P7-M200-1",
+   "passage": 7,
+   "limit": 200,
+   "text": "SOME CRANES made their feeding grounds on some plowlands newly sown with wheat."
+  },
+  {
+   "id": "P7-M200-2",
+   "passage": 7,
+   "limit": 200,
+   "text": "For a long time the Farmer, brandishing an empty sling, chased them away by the terror he inspired; but when the birds found that the sling was only swung in the air,"
+  },
+  {
+   "id": "P7-M200-3",
+   "passage": 7,
+   "limit": 200,
+   "text": "they ceased to take any notice of it and would not move. The Farmer, on seeing this, charged his sling with stones, and killed a great number."
+  },
+  {
+   "id": "P7-M200-4",
+   "passage": 7,
+   "limit": 200,
+   "text": "The remaining birds at once forsook his fields, crying to each other, It is time for us to be off to Liliput: for this man is no longer content to scare us,"
+  },
+  {
+   "id": "P7-M200-5",
+   "passage": 7,
+   "limit": 200,
+   "text": "but begins to show us in earnest what he can do. If words suffice not, blows must follow."
+  },
+  {
+   "id": "P7-M300-1",
+   "passage": 7,
+   "limit": 300,
+   "text": "SOME CRANES made their feeding grounds on some plowlands newly sown with wheat."
+  },
+  {
+   "id": "P7-M300-2",
+   "passage": 7,
+   "limit": 300,
+   "text": "For a long time the Farmer, brandishing an empty sling, chased them away by the terror he inspired; but when the birds found that the sling was only swung in the air, they ceased to take any notice of it and would not move."
+  },
+  {
+   "id": "P7-M300-3",
+   "passage": 7,
+   "limit": 300,
+   "text": "The Farmer, on seeing this, charged his sling with stones, and killed a great number. The remaining birds at once forsook his fields, crying to each other, It is time for us to be off to Liliput: for this man is no longer content to scare us, but begins to show us in earnest what he can do."
+  },
+  {
+   "id": "P7-M300-4",
+   "passage": 7,
+   "limit": 300,
+   "text": "If words suffice not, blows must follow."
+  },
+  {
+   "id": "P7-M450-1",
+   "passage": 7,
+   "limit": 450,
+   "text": "SOME CRANES made their feeding grounds on some plowlands newly sown with wheat. For a long time the Farmer, brandishing an empty sling, chased them away by the terror he inspired; but when the birds found that the sling was only swung in the air, they ceased to take any notice of it and would not move. The Farmer, on seeing this, charged his sling with stones, and killed a great number."
+  },
+  {
+   "id": "P7-M450-2",
+   "passage": 7,
+   "limit": 450,
+   "text": "The remaining birds at once forsook his fields, crying to each other, It is time for us to be off to Liliput: for this man is no longer content to scare us, but begins to show us in earnest what he can do. If words suffice not, blows must follow."
+  },
+  {
+   "id": "P7-M600-1",
+   "passage": 7,
+   "limit": 600,
+   "text": "SOME CRANES made their feeding grounds on some plowlands newly sown with wheat. For a long time the Farmer, brandishing an empty sling, chased them away by the terror he inspired; but when the birds found that the sling was only swung in the air, they ceased to take any notice of it and would not move. The Farmer, on seeing this, charged his sling with stones, and killed a great number. The remaining birds at once forsook his fields, crying to each other, It is time for us to be off to Liliput: for this man is no longer content to scare us, but begins to show us in earnest what he can do."
+  },
+  {
+   "id": "P7-M600-2",
+   "passage": 7,
+   "limit": 600,
+   "text": "If words suffice not, blows must follow."
+  },
+  {
+   "id": "P8-M100-1",
+   "passage": 8,
+   "limit": 100,
+   "text": "A LION, unable from old age and infirmities to provide himself with food by force,"
+  },
+  {
+   "id": "P8-M100-2",
+   "passage": 8,
+   "limit": 100,
+   "text": "resolved to do so by artifice. He returned to his den, and lying down there, pretended to be sick,"
+  },
+  {
+   "id": "P8-M100-3",
+   "passage": 8,
+   "limit": 100,
+   "text": "taking care that his sickness should be publicly known."
+  },
+  {
+   "id": "P8-M100-4",
+   "passage": 8,
+   "limit": 100,
+   "text": "The beasts expressed their sorrow, and came one by one to his den, where the Lion devoured them."
+  },
+  {
+   "id": "P8-M100-5",
+   "passage": 8,
+   "limit": 100,
+   "text": "After many of the beasts had thus disappeared,"
+  },
+  {
+   "id": "P8-M100-6",
+   "passage": 8,
+   "limit": 100,
+   "text": "the Fox discovered the trick and presenting himself to the Lion, stood on the outside of the cave,"
+  },
+  {
+   "id": "P8-M100-7",
+   "passage": 8,
+   "limit": 100,
+   "text": "at a respectful distance, and asked him how he was."
+  },
+  {
+   "id": "P8-M100-8",
+   "passage": 8,
+   "limit": 100,
+   "text": "I am very middling, replied the Lion, but why do you stand without?"
+  },
+  {
+   "id": "P8-M100-9",
+   "passage": 8,
+   "limit": 100,
+   "text": "Pray enter within to talk with me."
+  },
+  {
+   "id": "P8-M200-1",
+   "passage": 8,
+   "limit": 200,
+   "text": "A LION, unable from old age and infirmities to provide himself with food by force, resolved to do so by artifice."
+  },
+  {
+   "id": "P8-M200-2",
+   "passage": 8,
+   "limit": 200,
+   "text": "He returned to his den, and lying down there, pretended to be sick, taking care that his sickness should be publicly known."
+  },
+  {
+   "id": "P8-M200-3",
+   "passage": 8,
+   "limit": 200,
+   "text": "The beasts expressed their sorrow, and came one by one to his den, where the Lion devoured them."
+  },
+  {
+   "id": "P8-M200-4",
+   "passage": 8,
+   "limit": 200,
+   "text": "After many of the beasts had thus disappeared, the Fox discovered the trick and presenting himself to the Lion, stood on the outside of the cave, at a respectful distance, and asked him how he was."
+  },
+  {
+   "id": "P8-M200-5",
+   "passage": 8,
+   "limit": 200,
+   "text": "I am very middling, replied the Lion, but why do you stand without? Pray enter within to talk with me."
+  },
+  {
+   "id": "P8-M300-1",
+   "passage": 8,
+   "limit": 300,
+   "text": "A LION, unable from old age and infirmities to provide himself with food by force, resolved to do so by artifice. He returned to his den, and lying down there, pretended to be sick, taking care that his sickness should be publicly known."
+  },
+  {
+   "id": "P8-M300-2",
+   "passage": 8,
+   "limit": 300,
+   "text": "The beasts expressed their sorrow, and came one by one to his den, where the Lion devoured them. After many of the beasts had thus disappeared, the Fox discovered the trick and presenting himself to the Lion, stood on the outside of the cave, at a respectful distance, and asked him how he was."
+  },
+  {
+   "id": "P8-M300-3",
+   "passage": 8,
+   "limit": 300,
+   "text": "I am very middling, replied the Lion, but why do you stand without? Pray enter within to talk with me."
+  },
+  {
+   "id": "P8-M450-1",
+   "passage": 8,
+   "limit": 450,
+   "text": "A LION, unable from old age and infirmities to provide himself with food by force, resolved to do so by artifice. He returned to his den, and lying down there, pretended to be sick, taking care that his sickness should be publicly known. The beasts expressed their sorrow, and came one by one to his den, where the Lion devoured them."
+  },
+  {
+   "id": "P8-M450-2",
+   "passage": 8,
+   "limit": 450,
+   "text": "After many of the beasts had thus disappeared, the Fox discovered the trick and presenting himself to the Lion, stood on the outside of the cave, at a respectful distance, and asked him how he was. I am very middling, replied the Lion, but why do you stand without? Pray enter within to talk with me."
+  },
+  {
+   "id": "P8-M600-1",
+   "passage": 8,
+   "limit": 600,
+   "text": "A LION, unable from old age and infirmities to provide himself with food by force, resolved to do so by artifice. He returned to his den, and lying down there, pretended to be sick, taking care that his sickness should be publicly known. The beasts expressed their sorrow, and came one by one to his den, where the Lion devoured them. After many of the beasts had thus disappeared, the Fox discovered the trick and presenting himself to the Lion, stood on the outside of the cave, at a respectful distance, and asked him how he was. I am very middling, replied the Lion, but why do you stand without?"
+  },
+  {
+   "id": "P8-M600-2",
+   "passage": 8,
+   "limit": 600,
+   "text": "Pray enter within to talk with me."
+  }
+ ]
+}

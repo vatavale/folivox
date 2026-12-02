@@ -1,0 +1,91 @@
+{
+ "note": "Held-out gold (2026-12-01), tagged after the rules were written and before they were run on these paragraphs; same sparse policy. Alice ch. VII al040-al069, Little Women ch. 1 lw040-lw059.",
+ "sample": [
+  "al040",
+  "al041",
+  "al042",
+  "al043",
+  "al044",
+  "al045",
+  "al046",
+  "al047",
+  "al048",
+  "al049",
+  "al050",
+  "al051",
+  "al052",
+  "al053",
+  "al054",
+  "al055",
+  "al056",
+  "al057",
+  "al058",
+  "al059",
+  "al060",
+  "al061",
+  "al062",
+  "al063",
+  "al064",
+  "al065",
+  "al066",
+  "al067",
+  "al068",
+  "al069",
+  "lw040",
+  "lw041",
+  "lw042",
+  "lw043",
+  "lw044",
+  "lw045",
+  "lw046",
+  "lw047",
+  "lw048",
+  "lw049",
+  "lw050",
+  "lw051",
+  "lw052",
+  "lw053",
+  "lw054",
+  "lw055",
+  "lw056",
+  "lw057",
+  "lw058",
+  "lw059"
+ ],
+ "tags": {
+  "al040": [
+   "sarcastic"
+  ],
+  "al043": [
+   "whisper"
+  ],
+  "al046": [
+   "emphasis"
+  ],
+  "al047": [
+   "sad",
+   "emphasis"
+  ],
+  "al054": [
+   "shouting"
+  ],
+  "al056": [
+   "sad"
+  ],
+  "al058": [
+   "sigh"
+  ],
+  "al063": [
+   "nervous"
+  ],
+  "al065": [
+   "low voice"
+  ],
+  "lw050": [
+   "screaming"
+  ],
+  "lw055": [
+   "low voice"
+  ]
+ }
+}
