@@ -553,6 +553,60 @@ def test_consolidate_joins_names_and_looks_again_at_the_unsure_ones():
     assert ("consolidate", "Борис") in seen
 
 
+def test_names_joined_once_are_not_asked_again_until_more_of_the_book_is_read():
+    """A run stopped after the names were joined goes on without asking again, so a resume pays for no question twice
+    (the merge's prompt changes once its answer is applied, so the reply cache can't catch it)."""
+    def bible():
+        b = ml.Bible(done_windows=4)
+        b.merge({"name": "Анна", "gender": "f", "age": "adult", "lines": 3})
+        b.merge({"name": "Аня", "gender": "f", "lines": 1})
+        b.merge({"name": "Борис", "gender": "m", "age": "adult", "lines": 2})
+        b.merge({"name": "Вера", "gender": "f", "age": "old", "lines": 2})
+        return b
+
+    first = FakeLLM()
+    b = bible()
+    ml.consolidate(CH, "ru", b, ml.Runner(first, "m", ml.Cache(None)), max_look=0)
+    assert len(first.calls) == 1
+    again = FakeLLM()
+    b = ml.Bible.from_dict(b.to_dict())
+    ml.consolidate(CH, "ru", b, ml.Runner(again, "m", ml.Cache(None)), max_look=0)
+    assert again.calls == []
+    b.done_windows += 2  # more of the book read since: new names may be one person
+    b.merge({"name": "Анечка", "gender": "f", "lines": 1})
+    ml.consolidate(CH, "ru", b, ml.Runner(again, "m", ml.Cache(None)), max_look=0)
+    assert len(again.calls) == 1
+
+
+def test_a_character_looked_at_again_is_not_looked_at_again_until_more_is_read():
+    """A run stopped part way through the second looks goes on with the characters not yet looked at: one still a
+    guess after its look is not asked about again (its prompt has changed, so the reply cache can't catch it)."""
+    class Unsure(LLM):
+        name = "unsure"
+
+        def __init__(self):
+            self.calls = 0
+
+        def complete(self, prompt, system=None, temperature=0.3):
+            self.calls += 1
+            return json.dumps({"gender": "?", "age": "", "traits": "quiet"})
+
+        complete_json = complete
+
+    b = ml.Bible(done_windows=2)
+    b.merge({"name": "Борис", "gender": "?", "lines": 2})
+    first = Unsure()
+    ml.consolidate(CH, "ru", b, ml.Runner(first, "m", ml.Cache(None)))
+    assert first.calls == 1 and b.characters[0].unsure()
+    b = ml.Bible.from_dict(b.to_dict())
+    again = Unsure()
+    ml.consolidate(CH, "ru", b, ml.Runner(again, "m", ml.Cache(None)))
+    assert again.calls == 0
+    b.done_windows += 2
+    ml.consolidate(CH, "ru", b, ml.Runner(again, "m", ml.Cache(None)))
+    assert again.calls == 1
+
+
 def test_a_good_run_marks_every_chapter_done_and_flags_nothing():
     markup, stats, _ = annotate()
     assert all(c.done for c in markup.chapters.values()) and len(markup.chapters) == 2
