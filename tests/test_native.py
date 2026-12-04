@@ -664,7 +664,7 @@ def test_require_gpu_explains_a_vulkan_without_gpu(tmp_path):
     with pytest.raises(ns.NativeError, match="no vulkan driver for any GPU"):
         ns.require_gpu(tmp_path / "srv", "vulkan", lister=lister, seen=lambda: None)
     with pytest.raises(ns.NativeError, match="RTX 3070.*no vulkan driver for it"):
-        ns.require_gpu(tmp_path / "srv", "vulkan", lister=lister, seen=lambda: "NVIDIA RTX 3070 (seen by nvidia-smi)")
+        ns.require_gpu(tmp_path / "srv", "vulkan", lister=lister, seen=lambda: "NVIDIA RTX 3070 (seen by NVML)")
     ns.require_gpu(tmp_path / "srv", "cuda", lister=lister)  # other backends are not checked
     ns.require_gpu(tmp_path / "srv", "vulkan", lister=lambda s, b: None)  # unknown output: do not block
     ok = lambda server, be: ns.list_devices(server, be, run=_fake_run(_VULKAN_LIST))  # noqa: E731
@@ -700,162 +700,69 @@ def test_gpu_watch_reports_the_peak_above_the_start():
     assert bench.GpuWatch(read=lambda: None).finish() is None
 
 
-def fake_nvidia_smi(monkeypatch, used_mb=1000):
-    """nvidia-smi as the bench calls it; returns the list of the calls made."""
-    import subprocess
-
-    from folivox import bench
-
-    calls = []
-
-    def run(cmd, **kw):
-        calls.append(cmd)
-        return subprocess.CompletedProcess(cmd, 0, f"{used_mb}\n", "")
-
-    monkeypatch.setattr(bench.subprocess, "run", run)
-    return calls
-
-
-def test_gpu_watch_samples_through_nvml_in_process_not_nvidia_smi(monkeypatch):
-    """#33: the sampler ran nvidia-smi every 0.5 s, a new process (and, under WSL2, a new NVML client) per sample.
-    It now opens NVML once in its own process, reads it at every sample, and closes it at the end."""
-    import sys
-    import time
-    import types
-
-    from folivox import bench
-
-    smi = fake_nvidia_smi(monkeypatch)
-    seq = iter([1000, 1000, 3048, 2500])
-    calls = []
-    fake = types.SimpleNamespace(
-        nvmlInit=lambda: calls.append("init"),
-        nvmlShutdown=lambda: calls.append("shutdown"),
-        nvmlDeviceGetCount=lambda: 1,
-        nvmlDeviceGetHandleByIndex=lambda i: f"card{i}",
-        nvmlDeviceGetMemoryInfo=lambda h: types.SimpleNamespace(used=next(seq, 2000) * 2**20))
-    monkeypatch.setitem(sys.modules, "pynvml", fake)
-    w = bench.GpuWatch(every=0.01)
-    w.start()
-    time.sleep(0.2)
-    assert abs(w.finish() - 2.0) < 1e-6  # 3048 - 1000 MiB
-    assert smi == []
-    assert calls == ["init", "shutdown"] and w.source == "NVML"
-
-
-def test_gpu_watch_reads_the_driver_library_without_pynvml(monkeypatch):
-    """Without nvidia-ml-py the driver's own NVML library is called through ctypes; every card is counted."""
-    import sys
+def test_gpu_watch_samples_through_nvml_in_process_not_nvidia_smi(fake_nvml):
+    """#33: the sampler ran nvidia-smi every 0.5 s, a new process (and, under WSL2, a new NVML client) per sample. It
+    reads this process's NVML session, which stays open: one init, no shutdown, every card counted in each sample."""
     import time
 
     from folivox import bench
 
-    smi = fake_nvidia_smi(monkeypatch)
-    used = {100: iter([500, 500, 900]), 101: iter([500, 2548, 600])}
-    calls = []
+    used = {0: iter([500, 500, 900]), 1: iter([500, 2548, 600])}
+    fake_nvml.cards = [("card A", 12288, 0), ("card B", 12288, 0)]
+    real = fake_nvml.nvmlDeviceGetMemoryInfo_v2
 
-    class Lib:
-        def nvmlInit_v2(self):
-            calls.append("init")
-            return 0
+    def memory(h, m):
+        real(h, m)
+        m._obj.used = next(used[h.value - 1], 500) * 2**20
+        return 0
 
-        def nvmlShutdown(self):
-            calls.append("shutdown")
-            return 0
-
-        def nvmlDeviceGetCount_v2(self, count):
-            count._obj.value = 2
-            return 0
-
-        def nvmlDeviceGetHandleByIndex_v2(self, index, handle):
-            handle._obj.value = 100 + index.value
-            return 0
-
-        def nvmlDeviceGetMemoryInfo(self, handle, mem):
-            mem._obj.used = next(used[handle.value], 500) * 2**20
-            return 0
-
-    monkeypatch.setitem(sys.modules, "pynvml", None)  # not installed: the import fails
-    monkeypatch.setattr(bench, "_nvml_library", lambda: Lib())
+    fake_nvml.nvmlDeviceGetMemoryInfo_v2 = memory
     w = bench.GpuWatch(every=0.01)
     w.start()
     time.sleep(0.2)
-    assert abs(w.finish() - 2.0) < 1e-6  # (500 + 2548) - (500 + 500) MiB: both cards in each sample
-    assert smi == [] and calls == ["init", "shutdown"]
+    assert abs(w.finish() - 2.0) < 1e-6  # (500 + 2548) - (500 + 500) MiB
+    assert fake_nvml.calls == ["init"] and w.source == "NVML"
+    bench.GpuWatch(every=10).finish()
+    assert fake_nvml.calls == ["init"]  # a second watch reuses the session
 
 
-def test_gpu_watch_counts_used_memory_as_nvidia_smi_does(monkeypatch):
+def test_gpu_watch_counts_used_memory_as_nvidia_smi_does(monkeypatch, fake_nvml):
     """Read on an idle RTX 3080 Ti: NVML's first memory call counts the driver's reserved memory as used (566 MiB),
     where nvidia-smi said 363. nvidia-smi reads the version 2 call, which reports the reserved memory apart."""
     import ctypes
-    import sys
-    import types
 
-    from folivox import bench
+    from folivox import bench, nvml
 
-    fake_nvidia_smi(monkeypatch)
-    monkeypatch.setitem(sys.modules, "pynvml", None)
+    def v2(h, mem):
+        if mem._obj.version != ctypes.sizeof(mem._obj) | 2 << 24:
+            return 25  # NVML_ERROR_ARGUMENT_VERSION_MISMATCH
+        mem._obj.reserved, mem._obj.used = 203 * 2**20, 363 * 2**20
+        return 0
 
-    class OldDriver:
-        def nvmlInit_v2(self):
-            return 0
+    def v1(h, mem):
+        mem._obj.used = 566 * 2**20
+        return 0
 
-        def nvmlShutdown(self):
-            return 0
-
-        def nvmlDeviceGetCount_v2(self, count):
-            count._obj.value = 1
-            return 0
-
-        def nvmlDeviceGetHandleByIndex_v2(self, index, handle):
-            handle._obj.value = 100
-            return 0
-
-        def nvmlDeviceGetMemoryInfo(self, handle, mem):
-            mem._obj.used = 566 * 2**20
-            return 0
-
-    class Driver(OldDriver):
-        def nvmlDeviceGetMemoryInfo_v2(self, handle, mem):
-            if mem._obj.version != ctypes.sizeof(mem._obj) | 2 << 24:
-                return 25  # NVML_ERROR_ARGUMENT_VERSION_MISMATCH
-            mem._obj.reserved, mem._obj.used = 203 * 2**20, 363 * 2**20
-            return 0
-
-    for lib, used in ((Driver(), 363), (OldDriver(), 566)):  # a driver without the call: the first one, as before
-        monkeypatch.setattr(bench, "_nvml_library", lambda lib=lib: lib)
-        w = bench.GpuWatch(every=10)
-        assert w.base == used and w.source == "NVML"
-        w.finish()
-
-    v2 = object()
-    fake = types.SimpleNamespace(
-        nvmlInit=lambda: None, nvmlShutdown=lambda: None, nvmlDeviceGetCount=lambda: 1,
-        nvmlDeviceGetHandleByIndex=lambda i: "card0", nvmlMemory_v2=v2,
-        nvmlDeviceGetMemoryInfo=lambda h, version=None: types.SimpleNamespace(
-            used=(363 if version is v2 else 566) * 2**20))
-    monkeypatch.setitem(sys.modules, "pynvml", fake)
-    w = bench.GpuWatch(every=10)
-    assert w.base == 363
-    w.finish()
+    fake_nvml.nvmlDeviceGetMemoryInfo_v2, fake_nvml.nvmlDeviceGetMemoryInfo = v2, v1
+    assert bench.GpuWatch(every=10).base == 363
+    del fake_nvml.nvmlDeviceGetMemoryInfo_v2  # a driver before 510 has only the first call
+    monkeypatch.setattr(type(fake_nvml), "nvmlDeviceGetMemoryInfo_v2", None)
+    monkeypatch.setattr(nvml, "_opened", [])
+    assert bench.GpuWatch(every=10).base == 566
 
 
-def test_gpu_watch_without_nvml_reads_nvidia_smi_at_the_start_and_end_only(monkeypatch):
-    import sys
+def test_gpu_watch_without_nvml_measures_nothing_and_starts_nothing():
     import time
 
     from folivox import bench
 
-    smi = fake_nvidia_smi(monkeypatch, used_mb=1500)
-    monkeypatch.setitem(sys.modules, "pynvml", None)
-    monkeypatch.setattr(bench, "_nvml_library", lambda: None)
     w = bench.GpuWatch(every=0.01)
     w.start()
-    time.sleep(0.2)
-    assert w.finish() == 0 and len(smi) == 2 and w.source == "nvidia-smi"
+    time.sleep(0.05)
+    assert w.finish() is None and w.source == "NVML"
     row = {"device": "native", "actual": "native:cuda", "rtf": 0.5, "chars_per_s": 20.0, "load_s": 9,
-           "warmup_s": 3, "gpu_card_peak_gb": 3.2, "gpu_card_source": w.source}
-    assert "+3.2 GB at the end (whole card, from nvidia-smi" in bench.report_text([row], "cosyvoice3", "en")
+           "warmup_s": 3, "gpu_card_peak_gb": 3.2, "gpu_card_source": "NVML"}
+    assert "+3.2 GB at peak (whole card, from NVML)" in bench.report_text([row], "cosyvoice3", "en")
 
 
 def test_bench_header_names_the_nvidia_card_without_pytorch(monkeypatch):

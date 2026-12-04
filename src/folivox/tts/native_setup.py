@@ -171,15 +171,15 @@ def platform_tag() -> str:
 # ---- which build fits this computer ----------------------------------------------------------------------
 
 def nvidia_info() -> tuple[int, float] | None:
-    """(driver major version, compute capability) of the first NVIDIA GPU, or None."""
+    """(driver major version, compute capability) of the first NVIDIA GPU, or None; from this process's NVML session
+    (folivox.nvml), never nvidia-smi."""
+    from folivox import nvml
+
+    def ask(s):
+        return int(s.driver_version().split(".")[0]), s.compute_capability(0)
     try:
-        r = subprocess.run(["nvidia-smi", "--query-gpu=driver_version,compute_cap", "--format=csv,noheader"],
-                           capture_output=True, text=True, timeout=15)  # noqa: S603, S607
-        if r.returncode != 0 or not r.stdout.strip():
-            return None
-        driver, _, cap = r.stdout.splitlines()[0].partition(",")
-        return int(driver.strip().split(".")[0]), float(cap.strip() or 0)
-    except (OSError, ValueError, subprocess.SubprocessError):
+        return nvml.read(ask)
+    except ValueError:
         return None
 
 
@@ -266,14 +266,11 @@ def server_env(server: Path, base: dict | None = None) -> dict[str, str]:
 
 
 def nvidia_memory_gb(index: int | None = None) -> float | None:
-    """Total memory of an NVIDIA GPU (the first one, or ``index``) from nvidia-smi, in GiB; None if unknown."""
-    try:
-        r = subprocess.run(["nvidia-smi", "--query-gpu=memory.total", "--format=csv,noheader,nounits"],  # noqa: S603, S607
-                           capture_output=True, text=True, timeout=15)
-        rows = [float(x) for x in r.stdout.split()] if r.returncode == 0 else []
-        return rows[index or 0] / 1024 if len(rows) > (index or 0) else None
-    except (OSError, ValueError, subprocess.SubprocessError):
-        return None
+    """Total memory of an NVIDIA GPU (the first one, or ``index``) in GiB, from this process's NVML session
+    (folivox.nvml); None if unknown."""
+    from folivox import nvml
+
+    return nvml.read(lambda s: s.memory(index or 0)[0] / 2**30)
 
 
 DRAMA3_EXPERT_SHARE = 0.85  # part of a Drama 3 GGUF that is routed experts, spread over its 40 layers
@@ -430,16 +427,11 @@ def choose_device(server: Path, backend: str, configured: str | int | None = Non
 
 def visible_gpu() -> str | None:
     """A GPU the system shows to this process even though the Vulkan engine cannot use it, in words, or None."""
-    names = ""
-    try:
-        r = subprocess.run(["nvidia-smi", "--query-gpu=name", "--format=csv,noheader"], capture_output=True,
-                           text=True, timeout=10)  # noqa: S603, S607
-        if r.returncode == 0:
-            names = ", ".join(x.strip() for x in r.stdout.splitlines() if x.strip())
-    except (OSError, subprocess.SubprocessError):
-        pass
+    from folivox import nvml
+
+    names = ", ".join(c["name"] for c in nvml.cards() or [] if c["name"])
     if names:
-        return f"{names} (seen by nvidia-smi)"
+        return f"{names} (seen by the NVIDIA driver)"
     if Path("/dev/dxg").exists():  # WSL 2: the Windows GPU is passed in through this device
         return "a GPU passed through from Windows (/dev/dxg)"
     return None
