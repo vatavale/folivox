@@ -39,6 +39,9 @@ CATALOG_FILE = Path(__file__).with_name("native_catalog.json")
 READY = "ready.json"
 SERVER_ENV, MODEL_ENV, DIR_ENV = "FOLIVOX_NATIVE_SERVER", "FOLIVOX_NATIVE_MODEL", "FOLIVOX_NATIVE_DIR"
 DEVICE_ENV = "FOLIVOX_NATIVE_DEVICE"
+# The backend of the server SERVER_ENV names (your own build): one of SERVER_BACKENDS, required with it.
+BACKEND_ENV = "FOLIVOX_NATIVE_BACKEND"
+SERVER_BACKENDS = ("cuda", "vulkan", "metal", "cpu")
 SERVER_NAME = "audiocpp_server.exe" if os.name == "nt" else "audiocpp_server"
 SKIP_TOP = {"src", "tools", "docs", "Notebooks", "examples"}  # source and helper scripts inside release archives
 WEIGHT_CHOICES = ("q8_0", "f32")
@@ -331,10 +334,26 @@ def server_path(backend: str = "auto") -> Path | None:
     return found[1] if found else None
 
 
+def env_backend() -> str | None:
+    """The backend of the server ``FOLIVOX_NATIVE_SERVER`` names, from ``FOLIVOX_NATIVE_BACKEND``; None when no server
+    is named. Raises :class:`NativeError` when one is named and its backend is unset or unknown: your own build has no
+    install record to read it from, and guessing ``cpu`` ran a CUDA build's every render on the CPU."""
+    if not os.environ.get(SERVER_ENV):
+        return None
+    raw = os.environ.get(BACKEND_ENV, "").strip().lower()
+    if raw not in SERVER_BACKENDS:
+        raise NativeError(f"{SERVER_ENV} names the audio.cpp server, so {BACKEND_ENV} must say its backend, one of "
+                          f"{', '.join(SERVER_BACKENDS)} (got {raw!r})")
+    return raw
+
+
 def server_backend(backend: str = "auto") -> str:
-    """Backend name passed to the server (metal, cuda, vulkan, cpu)."""
+    """Backend name passed to the server (metal, cuda, vulkan, cpu): an explicit choice, else the named server's
+    (:func:`env_backend`, which raises when unset), else the installed build's."""
     if backend not in ("", "auto"):
         return {"cuda12.4": "cuda", "cuda12.8": "cuda", "cuda13.3": "cuda"}.get(backend, backend)
+    if (named := env_backend()) is not None:
+        return named
     found = installed_binary()
     if found:
         return found[0].backend

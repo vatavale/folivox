@@ -201,28 +201,28 @@
     "uv venv build-tools && uv pip install --python build-tools/bin/python cmake ninja   (or brew install cmake ninja)",
     "export PATH=\"$PWD/build-tools/bin:$PATH\"",
     "scripts/build_metal.sh --build-type Release --model-set custom --models MODELS --target audiocpp_server   (MODELS: cosyvoice3 or fish_audio or fish_drama3; several separated by commas)",
-    "the server is build/macos-metal-release/bin/audiocpp_server; then: export FOLIVOX_NATIVE_SERVER=<that file>"
+    "the server is build/macos-metal-release/bin/audiocpp_server; then: export FOLIVOX_NATIVE_SERVER=<that file> FOLIVOX_NATIVE_BACKEND=metal"
    ],
    "linux-cuda": [
     "GCC 13+, CMake, CUDA Toolkit 12+ (the toolkit's own nvcc, not the distro's)",
     "cmake -S . -B build -DENGINE_ENABLE_CUDA=ON -DCUDAToolkit_ROOT=/usr/local/cuda-12.9 -DCMAKE_CUDA_COMPILER=/usr/local/cuda-12.9/bin/nvcc -DCMAKE_CUDA_ARCHITECTURES=native",
     "cmake --build build -j --target audiocpp_server   (check: readelf -d build/bin/audiocpp_server | grep NEEDED | grep cuda shows libcudart.so.12)",
-    "export FOLIVOX_NATIVE_SERVER=$PWD/build/bin/audiocpp_server"
+    "export FOLIVOX_NATIVE_SERVER=$PWD/build/bin/audiocpp_server FOLIVOX_NATIVE_BACKEND=cuda"
    ],
    "linux-vulkan": [
     "GCC 13+, CMake, the Vulkan SDK (glslc)",
     "cmake -S . -B build -DENGINE_ENABLE_VULKAN=ON && cmake --build build -j --target audiocpp_server",
-    "export FOLIVOX_NATIVE_SERVER=$PWD/build/bin/audiocpp_server"
+    "export FOLIVOX_NATIVE_SERVER=$PWD/build/bin/audiocpp_server FOLIVOX_NATIVE_BACKEND=vulkan"
    ],
    "windows-cuda": [
     "Visual Studio Build Tools 2022 (C++ workload), CMake, Ninja, the CUDA Toolkit, Git",
     "powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\\scripts\\build_windows.ps1 -Preset windows-cuda-release -ModelSet custom -Models MODELS -Target audiocpp_server",
-    "the server is build\\windows-cuda-release\\bin\\audiocpp_server.exe; then: setx FOLIVOX_NATIVE_SERVER <that file>"
+    "the server is build\\windows-cuda-release\\bin\\audiocpp_server.exe; then: setx FOLIVOX_NATIVE_SERVER <that file> and setx FOLIVOX_NATIVE_BACKEND cuda"
    ],
    "windows-vulkan": [
     "Visual Studio Build Tools 2022, CMake, Ninja, the LunarG Vulkan SDK (glslc), Git",
     "powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\\scripts\\build_windows.ps1 -Preset windows-vulkan-release -ModelSet custom -Models MODELS -Target audiocpp_server",
-    "setx FOLIVOX_NATIVE_SERVER <build\\windows-vulkan-release\\bin\\audiocpp_server.exe>"
+    "setx FOLIVOX_NATIVE_SERVER <build\\windows-vulkan-release\\bin\\audiocpp_server.exe> and setx FOLIVOX_NATIVE_BACKEND vulkan"
    ],
    "amd-hip": [
     "AMD GPUs on Windows: community packages with the ROCm runtime built in are published at https://github.com/IIIIIllllIIIIIlllll/audio.cpp/releases (not checked by Folivox); on Linux see docs/build/HIP.md in the audio.cpp repository"

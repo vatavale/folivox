@@ -73,6 +73,8 @@ Not offered automatically: AMD HIP on Windows (community builds in a fork; not p
 
 **Your own build.** `FOLIVOX_NATIVE_SERVER=/path/to/audiocpp_server` and `FOLIVOX_NATIVE_MODEL=/path/to/cosyvoice3.gguf`
 are used instead of the installed files (a CUDA or HIP build from source, for example); `folivox runtime` shows them.
+With `FOLIVOX_NATIVE_SERVER`, `FOLIVOX_NATIVE_BACKEND` must say the build's backend (`cuda`, `vulkan`, `metal` or `cpu`):
+Folivox refuses to start that server without it (and the studio's `/healthz` answers 503), where it once guessed `cpu`.
 
 **CPU threads.** audio.cpp uses 4 CPU threads unless told otherwise, and only CosyVoice's `--threads` passes a
 count. `FOLIVOX_NATIVE_THREADS=12` gives every server Folivox starts `--threads 12` (an engine's own count still wins).
