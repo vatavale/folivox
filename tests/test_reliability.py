@@ -295,6 +295,36 @@ def test_whisper_model_download_is_retried(monkeypatch):
     assert len(calls) == 3
 
 
+def test_whisper_loads_int8_float16_on_cuda_unless_float16_is_chosen(monkeypatch):
+    """The QA's Whisper takes int8 weights with float16 compute on a CUDA card (the same verdicts as float16 on a set of
+    78 takes, about 1 GB less of the card); FOLIVOX_WHISPER_COMPUTE=float16 still loads float16, the CPU stays int8, and
+    a value it does not know stops before anything loads."""
+    import sys
+    import types
+
+    from folivox import gpu
+    from folivox.qa.asr import FasterWhisper
+
+    loaded = []
+
+    class FakeModel:
+        def __init__(self, name, device, compute_type):
+            loaded.append((device, compute_type))
+
+    monkeypatch.setitem(sys.modules, "faster_whisper", types.SimpleNamespace(WhisperModel=FakeModel))
+    monkeypatch.setattr(gpu, "pin_cudnn", lambda: None)
+    monkeypatch.delenv("FOLIVOX_WHISPER_COMPUTE", raising=False)
+    FasterWhisper("en", device="cuda")
+    FasterWhisper("en", device="cpu")
+    monkeypatch.setenv("FOLIVOX_WHISPER_COMPUTE", "float16")
+    FasterWhisper("en", device="cuda")
+    assert loaded == [("cuda", "int8_float16"), ("cpu", "int8"), ("cuda", "float16")]
+    monkeypatch.setenv("FOLIVOX_WHISPER_COMPUTE", "int4")
+    with pytest.raises(ValueError, match="FOLIVOX_WHISPER_COMPUTE"):
+        FasterWhisper("en", device="cuda")
+    assert len(loaded) == 3
+
+
 def test_whisper_check_decodes_a_garbled_take_once_and_the_same_way(monkeypatch):
     """A take Whisper cannot make sense of is decoded once, greedily: no sampling fallback (up to six decodes, each
     giving another transcript), so a failing take costs one decode and its verdict does not change between runs."""
