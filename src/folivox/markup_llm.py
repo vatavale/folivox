@@ -369,6 +369,9 @@ class Cache:
                         "(grp TEXT PRIMARY KEY, batch TEXT NOT NULL, at REAL NOT NULL)")
         self.db.execute("CREATE TABLE IF NOT EXISTS rejected (grp TEXT NOT NULL, batch TEXT NOT NULL, "
                         "PRIMARY KEY (grp, batch))")
+        # the prompt each paid unit (a marking window, a place asked about again) was first asked with in a reading:
+        # a resume asks the same, so its reply comes from the cache (or the batch it went in) and is never paid twice
+        self.db.execute("CREATE TABLE IF NOT EXISTS asked (unit TEXT PRIMARY KEY, prompt TEXT NOT NULL)")
 
     def get(self, key: str) -> str | None:
         row = self.db.execute("SELECT reply FROM replies WHERE key = ?", (key,)).fetchone()
@@ -376,6 +379,14 @@ class Cache:
 
     def put(self, key: str, reply: str) -> None:
         self.db.execute("INSERT OR REPLACE INTO replies VALUES (?, ?)", (key, reply))
+        self.db.commit()
+
+    def asked(self, unit: str) -> str | None:
+        row = self.db.execute("SELECT prompt FROM asked WHERE unit = ?", (unit,)).fetchone()
+        return row[0] if row else None
+
+    def ask_as(self, unit: str, prompt: str) -> None:
+        self.db.execute("INSERT OR IGNORE INTO asked VALUES (?, ?)", (unit, prompt))
         self.db.commit()
 
     def pending(self, key: str) -> str | None:
@@ -586,6 +597,28 @@ class Runner:
         self.cancelled, self.sleep, self.clock = cancelled, sleep, clock
         self.budget = budget  # folivox.markup_cost.Budget: counts what the calls cost and stops at a spending cap
         self.calls = self.cached = self.failures = 0
+        # a Message Batch sent (its id, the estimate the cap was checked with) and collected (its id, what its replies
+        # cost, as folivox.markup_cost.Usage at the full price): whoever started a run pays for its batches
+        self.on_sent: Callable[[str, float | None], None] | None = None
+        self.on_collected: Callable[[str, object], None] | None = None
+
+    def frozen(self, unit: str, build: Callable[[], str]) -> str:
+        """The prompt of a paid unit (``unit`` names it and the reading it belongs to): the one it was first asked
+        with, else ``build()``, written down before it is asked. A unit's prompt can change once an earlier unit's
+        answer is applied (a window that met a new character changes the list the next ones are shown); asking
+        the first prompt again keeps a resumed run from paying twice for what it already asked."""
+        key = hashlib.sha1("\x1f".join((PROMPT_VERSION, self.model, unit)).encode()).hexdigest()
+        held = self.cache.asked(key)
+        if held is not None:
+            try:
+                d = json.loads(held)
+                return Prompt(d["text"], [(str(x), bool(m)) for x, m in d.get("blocks", [])])
+            except (ValueError, KeyError, TypeError):
+                pass
+        prompt = build()
+        self.cache.ask_as(key, json.dumps({"text": str(prompt), "blocks": list(getattr(prompt, "blocks", ()))},
+                                          ensure_ascii=False))
+        return prompt
 
     def _wait(self, seconds: float) -> None:
         """Sleep in short steps so a cancel is noticed."""
@@ -1810,6 +1843,7 @@ def second_opinion(chapters: list, lang: str, bible: Bible, runner: Runner, mark
     Returns (settled, still doubtful)."""
     todo = [(ci, dict(r)) for ci, cm in sorted(markup.chapters.items()) for r in cm.review]
     others = other_languages(chapters, lang) if todo else []
+    reading = f"{bible.done_windows}/{bible.total_windows}/{int(bible.sampled)}"
     settled = 0
     by_name = {c.id: c.name for c in bible.characters if c.id}
     for i, (ci, r) in enumerate(todo):
@@ -1828,10 +1862,15 @@ def second_opinion(chapters: list, lang: str, bible: Bible, runner: Runner, mark
         before = "\n".join(spoke(j) for j in range(max(0, b - 6), b)) or "(none)"
         after = "\n".join(f"[B{j}] {ch.blocks[j].text[:220]}"
                           for j in range(b + 1, min(len(ch.blocks), b + 3))) or "(none)"
-        relevant = speakers_for(bible, text + " " + before, [], _caches(runner))
-        note = PARTS_NOTE.format(b=b, why=_why(r), before=before, after=after)
-        prompt = parts_prompt(lang, others, hints=QUOTE_HINTS, person=bible.narration or "third",
-                              speakers=_speakers_json(bible, relevant), recent=note, text=parts_text([(b, text)]))
+
+        def build(text=text, before=before, after=after, b=b, r=r) -> Prompt:
+            relevant = speakers_for(bible, text + " " + before, [], _caches(runner))
+            note = PARTS_NOTE.format(b=b, why=_why(r), before=before, after=after)
+            return parts_prompt(lang, others, hints=QUOTE_HINTS, person=bible.narration or "third",
+                                speakers=_speakers_json(bible, relevant), recent=note, text=parts_text([(b, text)]))
+
+        # once per reading: a neighbour settled since changes the context, not the question already paid for
+        prompt = runner.frozen("\x1f".join(("again", reading, str(ci), str(b), _why(r), text)), build)
 
         def check(d: dict) -> dict:
             if not isinstance(d.get("blocks"), list):
@@ -1972,8 +2011,15 @@ def annotate(chapters: list, lang: str, bible: Bible, runner: Runner, markup: mk
 
     system = PARTS_SYSTEM if by_parts else ANNOTATE_SYSTEM
 
+    reading = f"{bible.done_windows}/{bible.total_windows}/{int(bible.sampled)}"
+
     def request(w: Window, st: _Strand) -> Prompt:
-        """The prompt for window ``w`` from the bible as it is now and the strand's own recent context."""
+        """The prompt window ``w`` was first asked with in this reading, else one from the bible as it is now and the
+        strand's own recent context."""
+        unit = "\x1f".join(("mark", reading, str(by_parts), str(expression_tags), str(w.chapter), w.text()))
+        return runner.frozen(unit, lambda: build(w, st))
+
+    def build(w: Window, st: _Strand) -> Prompt:
         text = w.text()
         relevant = speakers_for(bible, text, st.names, _caches(runner))
         recent = ""
