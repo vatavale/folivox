@@ -60,10 +60,19 @@ def threshold_for(reference: str, base: float, lang: str = "ru") -> float:
     return base
 
 
-def score(reference: str, hypothesis: str, duration: float, lang: str = "ru") -> float:
+def score(reference: str, hypothesis: str, duration: float, lang: str = "ru", level: str = "low",
+          must=()) -> float:
     """Lower is better. CER plus a penalty for speaking rate outside the language's plausible range
-    (swallowed words, long silence, babbling) even if Whisper is forgiving."""
+    (swallowed words, long silence, babbling) even if Whisper is forgiving.
+
+    Above the low QA level, each word error adds :data:`folivox.qa.words.WORD_PENALTY` (more than any threshold,
+    so one fails the take): a content word swapped, dropped or added (standard), and a must-hear word (``must``,
+    see :func:`folivox.qa.words.must_hear`) not heard as its spelling or respelling (high)."""
     s = cer(reference, strip_hallucinations(hypothesis, reference, lang), lang)
+    if level != "low":
+        from folivox.qa import words
+
+        s += words.WORD_PENALTY * words.check(reference, hypothesis, lang, must).count(level)
     n = len(canonical(reference, lang))
     lo, hi = languages.get(lang).cps
     if duration > 0 and n >= (20 if lo > 5 else 8):

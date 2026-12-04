@@ -15,7 +15,11 @@
    has its own key (engine release, weights file and precision), so switching runtime never mixes takes silently. With [markup](markup.md) a paragraph is split by speaker first,
    and every fragment is read with its speaker's voice.
 4. **Check** — Whisper transcribes the take; character error rate and speaking rate decide whether
-   to retake.
+   to retake. From the standard QA level a word-level check is added for fragments of 40 characters or more: the
+   recognised words are aligned with the text and a content word swapped, dropped or added fails the take, while
+   function words and words that sound alike ("north wind" / "northwind") are let through. The high level also
+   requires every must-hear word (the book's names, [Words to check](pronunciation.md#words-to-check) entries,
+   words capitalised in mid-sentence) to be heard as its spelling or its respelling.
 5. **Assemble** — fragments are joined with structural pauses (sentence < paragraph < heading <
    chapter), loudness-normalised (EBU R128, −18 LUFS) and encoded to AAC in an `.m4b` with chapters.
 

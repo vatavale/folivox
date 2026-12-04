@@ -8,6 +8,7 @@ import re
 import time
 import zlib
 from dataclasses import dataclass, field, replace
+from functools import lru_cache
 from pathlib import Path
 
 import numpy as np
@@ -55,6 +56,8 @@ class RenderOptions:
     qa: bool = True
     max_takes: int = 3
     qa_threshold: float = QA_LEVELS["standard"]
+    qa_level: str = "standard"  # low: CER only; standard: + word errors; high: + must-hear words (folivox.qa.words)
+    qa_names: tuple[str, ...] = ()  # the book's names, must-hear words at the high level (set by render)
     mp3: bool = False
     bitrate: str = "64k"
     narrator: str = ""
@@ -416,6 +419,8 @@ def _best_take(prefetch, asr, opts: RenderOptions, key: str, text: str, source: 
     attempts: list[float | None] = []
     lang = fragment_lang or opts.lang or "ru"
     limit = threshold_for(source, opts.qa_threshold, lang)
+    level = opts.qa_level if opts.qa_level in QA_LEVELS else "standard"
+    must = _must_hear(opts, source, lang) if asr is not None and level == "high" else ()
     takes = max(1, opts.max_takes if asr else 1)
     if asr is not None and _mostly_foreign(source, lang):
         asr, takes = None, 1  # the recogniser writes Latin words in Cyrillic: the check could only ever fail
@@ -435,7 +440,7 @@ def _best_take(prefetch, asr, opts: RenderOptions, key: str, text: str, source: 
             try:
                 spoken = {"language": fragment_lang} if fragment_lang else {}
                 hyp = asr.transcribe(audio, syn.sample_rate, **spoken) if dur > 0.05 else ""
-                sc = score(source, hyp, dur, lang)
+                sc = score(source, hyp, dur, lang, level, must)
             except Exception as e:  # noqa: BLE001 — a failed check must not lose an hour of synthesis
                 events.warning(f"Speech recognition failed for one fragment ({e}); keeping it unchecked")
                 hyp = sc = None
@@ -465,11 +470,24 @@ def _best_take(prefetch, asr, opts: RenderOptions, key: str, text: str, source: 
     sr = prefetch.engine.sample_rate
     audio = np.concatenate([results[0][1], np.zeros(int(sr * SPLIT_PAUSE), np.float32), results[1][1]])
     joined = f"{results[0][2] or ''} {results[1][2] or ''}".strip()
-    split_score = score(source, joined, len(audio) / sr, lang) if asr is not None else 0.0
+    split_score = score(source, joined, len(audio) / sr, lang, level, must) if asr is not None else 0.0
     attempts += results[0][3] + results[1][3]
     if split_score < best[0]:
         return split_score, audio, joined, attempts
     return best[0], best[1], best[2], attempts
+
+
+def _must_hear(opts: RenderOptions, source: str, lang: str):
+    """The fragment's must-hear words for the high QA level: its Words to check entries, the book's names and
+    the words it capitalises in mid-sentence (folivox.qa.words.must_hear)."""
+    from folivox.qa import words
+
+    return words.must_hear(source, lang, _qa_lexicon(tuple(opts.pronounce)), opts.qa_names)
+
+
+@lru_cache(maxsize=4)
+def _qa_lexicon(paths: tuple[Path, ...]) -> Lexicon | None:
+    return Lexicon.load(paths) if paths else None
 
 
 def _check_cap(engine, next_chars: int) -> None:
@@ -952,6 +970,10 @@ def render(book: Book, opts: RenderOptions, events: Events | None = None) -> Pat
 
         # None when no chapter outbox is set
         outbox = Outbox.open(journal, opts, lambda: (book_meta(book, opts), book_cover(book, opts)), events)
+        if opts.qa and opts.qa_level == "high":  # the names the book uses often: must-hear words for QA
+            from folivox.text import names
+
+            opts.qa_names = tuple(c.word for c in names.candidates(book, lang=opts.lang))
         if not cloud:
             for note in voice_accent_notes(journal, markup, opts):
                 events.warning(note)

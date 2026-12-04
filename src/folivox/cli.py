@@ -485,6 +485,7 @@ def render(
                          lang=book.lang, speed=speed, device=device.value, threads=threads,
                          model_dir=str(model_dir) if model_dir else None, qa=qa,
         qa_threshold=QA_LEVELS.get(qa_level, QA_LEVELS["standard"]),
+        qa_level=qa_level if qa_level in QA_LEVELS else "standard",
                          max_takes=takes or (2 if cloud else 3), mp3=mp3,
                          bitrate=bitrate, llm=llm.value, tts=tts_name, runtime=runtime_name, tts_build=tts_build,
                          tts_model=tts_model, tts_voice=tts_voice,
