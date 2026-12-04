@@ -30,10 +30,18 @@ from pathlib import Path
 
 from platformdirs import user_data_dir
 
+try:
+    import resource  # POSIX only
+except ImportError:  # Windows writes no core files
+    resource = None
+
 CATALOG_FILE = Path(__file__).with_name("native_catalog.json")
 READY = "ready.json"
 SERVER_ENV, MODEL_ENV, DIR_ENV = "FOLIVOX_NATIVE_SERVER", "FOLIVOX_NATIVE_MODEL", "FOLIVOX_NATIVE_DIR"
 DEVICE_ENV = "FOLIVOX_NATIVE_DEVICE"
+# The backend of the server SERVER_ENV names (your own build): one of SERVER_BACKENDS, required with it.
+BACKEND_ENV = "FOLIVOX_NATIVE_BACKEND"
+SERVER_BACKENDS = ("cuda", "vulkan", "metal", "cpu")
 SERVER_NAME = "audiocpp_server.exe" if os.name == "nt" else "audiocpp_server"
 SKIP_TOP = {"src", "tools", "docs", "Notebooks", "examples"}  # source and helper scripts inside release archives
 WEIGHT_CHOICES = ("q8_0", "f32")
@@ -163,15 +171,15 @@ def platform_tag() -> str:
 # ---- which build fits this computer ----------------------------------------------------------------------
 
 def nvidia_info() -> tuple[int, float] | None:
-    """(driver major version, compute capability) of the first NVIDIA GPU, or None."""
+    """(driver major version, compute capability) of the first NVIDIA GPU, or None; from this process's NVML session
+    (folivox.nvml), never nvidia-smi."""
+    from folivox import nvml
+
+    def ask(s):
+        return int(s.driver_version().split(".")[0]), s.compute_capability(0)
     try:
-        r = subprocess.run(["nvidia-smi", "--query-gpu=driver_version,compute_cap", "--format=csv,noheader"],
-                           capture_output=True, text=True, timeout=15)  # noqa: S603, S607
-        if r.returncode != 0 or not r.stdout.strip():
-            return None
-        driver, _, cap = r.stdout.splitlines()[0].partition(",")
-        return int(driver.strip().split(".")[0]), float(cap.strip() or 0)
-    except (OSError, ValueError, subprocess.SubprocessError):
+        return nvml.read(ask)
+    except ValueError:
         return None
 
 
@@ -227,6 +235,17 @@ def installed_binary(backend: str = "auto") -> tuple[Binary, Path] | None:
     return None
 
 
+def forbid_core_files() -> None:
+    """Set this process's core file limit, soft and hard, to 0; every process it starts inherits it. Called by
+    :func:`folivox.cli.main` before any command (and so before any thread) runs; does nothing on Windows.
+
+    A crashed audio.cpp server with a model loaded otherwise leaves a core of all its host memory in its working
+    folder, the engine's own: 1.6 to 12.8 GB each on a CUDA host, where Drama 3 keeps expert layers in RAM. For a
+    backtrace, ggml prints one with its abort message to stderr, which is audiocpp_server.log."""
+    if resource is not None:
+        resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
+
+
 def server_env(server: Path, base: dict | None = None) -> dict[str, str]:
     """Environment for running ``server``. On Linux the CUDA build looks for libcudart, cuBLAS, cuFFT and NCCL
     in /usr/local/cuda; the copies from the release's cudart archive are unpacked next to it, so their folders go
@@ -247,29 +266,43 @@ def server_env(server: Path, base: dict | None = None) -> dict[str, str]:
 
 
 def nvidia_memory_gb(index: int | None = None) -> float | None:
-    """Total memory of an NVIDIA GPU (the first one, or ``index``) from nvidia-smi, in GiB; None if unknown."""
-    try:
-        r = subprocess.run(["nvidia-smi", "--query-gpu=memory.total", "--format=csv,noheader,nounits"],  # noqa: S603, S607
-                           capture_output=True, text=True, timeout=15)
-        rows = [float(x) for x in r.stdout.split()] if r.returncode == 0 else []
-        return rows[index or 0] / 1024 if len(rows) > (index or 0) else None
-    except (OSError, ValueError, subprocess.SubprocessError):
-        return None
+    """Total memory of an NVIDIA GPU (the first one, or ``index``) in GiB, from this process's NVML session
+    (folivox.nvml); None if unknown."""
+    from folivox import nvml
+
+    return nvml.read(lambda s: s.memory(index or 0)[0] / 2**30)
 
 
 DRAMA3_EXPERT_SHARE = 0.85  # part of a Drama 3 GGUF that is routed experts, spread over its 40 layers
 DRAMA3_OVERHEAD_GB = 3.0  # GiB: context, activations, codec and the CUDA runtime on the GPU
+WHISPER_PEAK_MIB = 2348  # the QA's faster-whisper large-v3-turbo, float16, on the card next to the engine (measured)
 
 
-def drama3_cpu_expert_layers(model_gb: float, gpu_gb: float | None) -> int | None:  # sizes in GiB
+def drama3_cpu_expert_layers(model_gb: float, gpu_gb: float | None, resident_gb: float = 0.0) -> int | None:
     """How many of Drama 3's 40 expert layers to keep on the CPU so the rest fits the GPU; None = engine default.
+    ``resident_gb``: what the render's other models hold on the same card (:func:`drama3_residents_gb`). Sizes in GiB.
 
     Matches the upstream starting points within a layer or two (16 GB card: 8 for Q2, 12 for Q3)."""
     if not gpu_gb:
         return None
     per_layer = model_gb * DRAMA3_EXPERT_SHARE / 40
-    need = model_gb + DRAMA3_OVERHEAD_GB - gpu_gb
+    need = model_gb + DRAMA3_OVERHEAD_GB + resident_gb - gpu_gb
     return int(max(0, min(40, -(-need // per_layer)))) if need > 0 else 0
+
+
+def drama3_residents_gb(gpu_gb: float | None) -> float:
+    """GiB the render's quality check holds on the card next to Drama 3: Whisper (large-v3-turbo, float16, at its
+    measured peak) when the card is large enough for the QA to put it there (folivox.gpu.whisper_device).
+
+    Without it Drama 3 kept 25 of its Q3 build's expert layers on the CPU on a 12 GB RTX 3080 Ti, the card spilled
+    1.3-2.0 GB into the host's shared memory, and a fragment took up to 4 times as long; with 30 to 32 a pass took half
+    the time and spilled a third as much."""
+    if not gpu_gb:
+        return 0.0
+    from folivox import gpu
+
+    whisper = gpu_gb * 2**30 / 1e9 >= gpu.MIN_WHISPER_VRAM_GB  # whisper_device's rule, in its decimal GB
+    return WHISPER_PEAK_MIB / 1024 if whisper else 0.0
 
 
 def drama3_options(model: Path, backend: str, device: int | None, configured=None) -> tuple:
@@ -282,7 +315,8 @@ def drama3_options(model: Path, backend: str, device: int | None, configured=Non
             size = model.stat().st_size / 2**30
         except OSError:
             return ()
-        value = drama3_cpu_expert_layers(size, nvidia_memory_gb(device))
+        gpu_gb = nvidia_memory_gb(device)
+        value = drama3_cpu_expert_layers(size, gpu_gb, drama3_residents_gb(gpu_gb))
         if value is None:
             return ()
     return (("fish_drama3.cpu_expert_layers", int(value)),)
@@ -297,10 +331,26 @@ def server_path(backend: str = "auto") -> Path | None:
     return found[1] if found else None
 
 
+def env_backend() -> str | None:
+    """The backend of the server ``FOLIVOX_NATIVE_SERVER`` names, from ``FOLIVOX_NATIVE_BACKEND``; None when no server
+    is named. Raises :class:`NativeError` when one is named and its backend is unset or unknown: your own build has no
+    install record to read it from, and guessing ``cpu`` ran a CUDA build's every render on the CPU."""
+    if not os.environ.get(SERVER_ENV):
+        return None
+    raw = os.environ.get(BACKEND_ENV, "").strip().lower()
+    if raw not in SERVER_BACKENDS:
+        raise NativeError(f"{SERVER_ENV} names the audio.cpp server, so {BACKEND_ENV} must say its backend, one of "
+                          f"{', '.join(SERVER_BACKENDS)} (got {raw!r})")
+    return raw
+
+
 def server_backend(backend: str = "auto") -> str:
-    """Backend name passed to the server (metal, cuda, vulkan, cpu)."""
+    """Backend name passed to the server (metal, cuda, vulkan, cpu): an explicit choice, else the named server's
+    (:func:`env_backend`, which raises when unset), else the installed build's."""
     if backend not in ("", "auto"):
         return {"cuda12.4": "cuda", "cuda12.8": "cuda", "cuda13.3": "cuda"}.get(backend, backend)
+    if (named := env_backend()) is not None:
+        return named
     found = installed_binary()
     if found:
         return found[0].backend
@@ -377,16 +427,11 @@ def choose_device(server: Path, backend: str, configured: str | int | None = Non
 
 def visible_gpu() -> str | None:
     """A GPU the system shows to this process even though the Vulkan engine cannot use it, in words, or None."""
-    names = ""
-    try:
-        r = subprocess.run(["nvidia-smi", "--query-gpu=name", "--format=csv,noheader"], capture_output=True,
-                           text=True, timeout=10)  # noqa: S603, S607
-        if r.returncode == 0:
-            names = ", ".join(x.strip() for x in r.stdout.splitlines() if x.strip())
-    except (OSError, subprocess.SubprocessError):
-        pass
+    from folivox import nvml
+
+    names = ", ".join(c["name"] for c in nvml.cards() or [] if c["name"])
     if names:
-        return f"{names} (seen by nvidia-smi)"
+        return f"{names} (seen by the NVIDIA driver)"
     if Path("/dev/dxg").exists():  # WSL 2: the Windows GPU is passed in through this device
         return "a GPU passed through from Windows (/dev/dxg)"
     return None

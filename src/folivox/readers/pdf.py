@@ -10,43 +10,113 @@
 from __future__ import annotations
 
 import re
+import statistics
 from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
 
-from folivox.book import Block, BlockKind, Book, Section, one_line
+from folivox.book import _INVISIBLE, Block, BlockKind, Book, Section, clean_title, one_line
 from folivox.readers.headings import split_by_headings
 
 MARGIN = 0.08  # share of page height treated as header / footer zone
 _PAGE_NUM = re.compile(r"^[\s\-–—]*(?:стр\.?|page|с\.)?\s*\d{1,4}(?:\s*(?:/|из|of)\s*\d{1,4})?[\s\-–—]*$",
                        re.IGNORECASE)
-_SENTENCE_END = re.compile(r"[.!?…»\"”)\]:]$")
+# a sentence ends at . ! ? … : ; (or a closing quote / bracket right after one); a bare closing bracket does not
+_SENTENCE_END = re.compile(r"[.!?…:;][»\"”’')\]]*$")
+# across a page break only a full stop-like end keeps the paragraph from continuing: "a; b" runs on to the next page
+_PAGE_END = re.compile(r"[.!?…][»\"”’')\]]*$")
+
+
+_OPENERS = "\"'“”‘’„«‹([{“"
+
+
+def _starts_lower(text: str) -> bool:
+    """The first letter is lowercase, ignoring opening quotes and brackets before it."""
+    return text.lstrip(_OPENERS)[:1].islower()
 
 
 @dataclass
 class _Para:
-    page: int
+    page: int  # the page it starts on (outline targets are start pages)
     text: str
     size: float
     top: float  # y of the first line, for ordering against outline targets
+    end_page: int = -1  # the page it ends on, once pages are joined; only the page-break join reads it
+
+    def __post_init__(self) -> None:
+        if self.end_page < 0:
+            self.end_page = self.page
 
 
 def _norm_running(s: str) -> str:
     return re.sub(r"\d+", "#", s.strip().lower())
 
 
-def _lines(page) -> list[tuple[float, float, float, str, int]]:
-    """(y0, y1, font size, text, block number) for every text line."""
+def _lines(page) -> list[tuple[float, float, float, str, int, float, float, float]]:
+    """(y0, y1, font size, text, block number, x0, x1, baseline) for every text line."""
     out = []
     d = page.get_text("dict", flags=0)
     for bi, b in enumerate(d.get("blocks", [])):
         for ln in b.get("lines", []):
-            spans = [s for s in ln.get("spans", []) if s.get("text", "").strip()]
+            # zero-width-only spans (Google Docs leaves them in any size) are not text: they would set the
+            # line's size and make a mid-sentence page break look like a change of paragraph
+            spans = [s for s in ln.get("spans", []) if _INVISIBLE.sub("", s.get("text", "")).strip()]
             if not spans:
                 continue
             text = "".join(s["text"] for s in ln["spans"])
             size = max(s["size"] for s in spans)
-            out.append((ln["bbox"][1], ln["bbox"][3], size, text, bi))
+            # baselines, not tops: a tall glyph moves the top
+            base = max(spans, key=lambda s: len(s["text"]))["origin"][1]
+            out.append((ln["bbox"][1], ln["bbox"][3], size, text, bi, ln["bbox"][0], ln["bbox"][2], base))
+    return out
+
+
+GAP_FACTOR = 1.3  # a baseline gap this many times the run's usual line pitch ends a paragraph
+SHORT_LINE = 0.75  # a sentence-final line shorter than this share of the text width ends a paragraph
+PROSE_SHARE = 0.6  # the short-line rule needs this share of a run's lines to reach its right edge (not verse)
+REACH = 0.1  # "reaches the right edge" = within this share of the run's width of it
+MIN_LINES = 8  # fewer lines in a run: too little to measure a pitch or a width from
+
+
+def _runs(g: list) -> list[list]:
+    """Consecutive lines of one font size: body text and footnotes in one block have different pitch and width."""
+    out: list[list] = [[g[0]]]
+    for prev, cur in zip(g, g[1:], strict=False):
+        if abs(cur[1] - prev[1]) < 0.6:
+            out[-1].append(cur)
+        else:
+            out.append([cur])
+    return out
+
+
+def _split_block(g: list) -> list[list]:
+    """Split one block's lines into paragraphs where the page itself marks one: a baseline gap clearly above
+    the line pitch, and (in prose only) a short line ending a sentence, which Google Docs uses instead of a gap.
+    Pitch and width are measured per run of one font size inside the block, never over the page."""
+    cut: set[int] = set()  # index of a line that starts a new paragraph
+    start = 0
+    for run in _runs(g):
+        n = len(run)
+        if n >= MIN_LINES:
+            gaps = [b[6] - a[6] for a, b in zip(run, run[1:], strict=False) if b[6] > a[6]]
+            pitch = statistics.median(gaps) if gaps else 0.0
+            left = min(ln[4] for ln in run)
+            rights = sorted(ln[5] for ln in run)
+            right = rights[int(n * 0.9)]
+            width = right - left
+            prose = pitch and width > 0 and sum(ln[5] >= right - REACH * width for ln in run) >= PROSE_SHARE * n
+            for k in range(1, n):
+                prev, cur = run[k - 1], run[k]
+                short = (prose and prev[5] - left < SHORT_LINE * width and cur[4] - left < 0.05 * width + 1
+                         and _SENTENCE_END.search(_INVISIBLE.sub("", prev[2]).strip()))
+                if pitch and (cur[6] - prev[6] > GAP_FACTOR * pitch or short):
+                    cut.add(start + k)
+        start += n
+    out: list[list] = [[]]
+    for i, ln in enumerate(g):
+        if i in cut:
+            out.append([])
+        out[-1].append(ln)
     return out
 
 
@@ -82,7 +152,7 @@ def read_pdf(path: Path) -> Book:
 def _read(doc) -> Book:
     book = Book()
     meta = doc.metadata or {}
-    book.title = one_line(meta.get("title") or "")
+    book.title = clean_title(one_line(meta.get("title") or ""))
     if meta.get("author"):
         book.authors = [a.strip() for a in re.split(r"[;,]", meta["author"]) if a.strip()]
     if (meta.get("creationDate") or "").startswith("D:"):
@@ -95,7 +165,7 @@ def _read(doc) -> Book:
     counts: Counter[str] = Counter()
     for pi, lines in enumerate(pages):
         h = heights[pi]
-        seen = {_norm_running(t) for y0, y1, _, t, _ in lines if y1 < h * MARGIN or y0 > h * (1 - MARGIN)}
+        seen = {_norm_running(t) for y0, y1, _, t, *_ in lines if y1 < h * MARGIN or y0 > h * (1 - MARGIN)}
         counts.update(seen)
     repeat_min = max(3, int(len(pages) * 0.3))
     running = {k for k, v in counts.items() if v >= repeat_min}
@@ -105,33 +175,34 @@ def _read(doc) -> Book:
     for pi, lines in enumerate(pages):
         h = heights[pi]
         kept = []
-        for y0, y1, size, text, bi in lines:
+        for y0, y1, size, text, bi, x0, x1, base in lines:
             in_margin = y1 < h * MARGIN or y0 > h * (1 - MARGIN)
             if in_margin and (_norm_running(text) in running or _PAGE_NUM.match(text)):
                 continue
             if _PAGE_NUM.match(text) and len(text.strip()) <= 4:
                 continue
-            kept.append((y0, size, text, bi))
+            kept.append((y0, size, text, bi, x0, x1, base))
             sizes[round(size, 1)] += len(text)
-        # group by PyMuPDF block, but also split a block at indented / large gaps is overkill;
-        # blocks are a good paragraph approximation for book PDFs.
+        # a PyMuPDF block is a paragraph approximation; some producers (Chrome / Skia) put a whole page in one
+        # block, so a block is split again where the page itself marks a paragraph (see _split_block)
         groups: dict[int, list] = {}
         for item in kept:
             groups.setdefault(item[3], []).append(item)
         for bi in sorted(groups, key=lambda b: groups[b][0][0]):
-            g = groups[bi]
-            text = _join_lines([t for _, _, t, _ in g])
-            if text:
-                paras.append(_Para(pi, text, max(s for _, s, _, _ in g), g[0][0]))
+            for g in _split_block(groups[bi]):
+                text = _join_lines([t for _, _, t, *_ in g])
+                if text:
+                    paras.append(_Para(pi, text, max(s for _, s, *_ in g), g[0][0]))
 
     # merge paragraphs split by a page break
     merged: list[_Para] = []
     for p in paras:
-        if merged and merged[-1].page == p.page - 1 and not _SENTENCE_END.search(merged[-1].text) \
-                and p.text[:1].islower() and abs(merged[-1].size - p.size) < 0.6:
+        if merged and merged[-1].end_page == p.page - 1 and not _PAGE_END.search(merged[-1].text) \
+                and _starts_lower(p.text) and abs(merged[-1].size - p.size) < 0.6:
             prev = merged[-1]
             joiner = "" if prev.text.endswith("-") and prev.text[-2:-1].isalpha() else " "
             prev.text = (prev.text[:-1] if joiner == "" else prev.text) + joiner + p.text
+            prev.end_page = p.end_page  # a paragraph can run over several pages; page stays its start
         else:
             merged.append(p)
 

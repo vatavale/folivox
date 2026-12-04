@@ -5,7 +5,7 @@ from __future__ import annotations
 import zipfile
 from pathlib import Path
 
-from folivox.book import Book
+from folivox.book import Book, clean_title
 
 SUPPORTED = (".fb2", ".fb2.zip", ".epub", ".txt", ".docx", ".pdf")
 
@@ -62,6 +62,7 @@ def read_book(path: str | Path) -> Book:
             book = read_book(inner)
         if not book.title or book.title == inner.name.split(".")[0]:
             book.title = path.name.split(".")[0]
+        book.title = clean_title(book.title)
         return book
     if fmt == "fb2":
         from folivox.readers.fb2 import read_fb2 as reader
@@ -77,6 +78,7 @@ def read_book(path: str | Path) -> Book:
     book.source_format = fmt
     if not book.title:
         book.title = path.name.split(".")[0]
+    book.title = clean_title(book.title)
     book.sections = [s for s in book.sections if not s.is_empty() or s.title]
     _drop_title_page(book)
     from folivox.lang import get, normalize_code

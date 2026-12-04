@@ -112,6 +112,20 @@ def test_latin_book_language_is_told_among_many(code):
     assert detect(_SAMPLES[code] * 5) == code
 
 
+def test_short_english_with_lowercase_i_is_not_catalan(tmp_path):
+    """An 18-word English text whose only function words are "a" (English and Catalan) and a lowercase "i", which the
+    lists counted as Catalan "and" but never as the English "I": Catalan won 2 to 1 (seen 2026-12-03)."""
+    from folivox.readers import read_book
+
+    text = "Down near reeds i watched a coot glide past, black feathers, white beak, tiny feet."
+    assert detect(text) == "en"
+    p = tmp_path / "coots.txt"
+    p.write_text("Coots\n\n" + text + "\n", encoding="utf-8")
+    assert read_book(p).lang == "en"
+    # Catalan "i" (and) still reads as Catalan
+    assert detect("La mare i el pare van a la platja amb els nens, però no hi ha sol i fa fred.") == "ca"
+
+
 def test_arabic_script_tells_persian_and_urdu():
     assert detect("دولت دیروز اعلام کرد که مدرسه ها از هفته آینده دوباره باز می شوند و پدر و مادرها گفتند که چای را دوست دارند") == "fa"  # noqa: E501
     assert detect("حکومت نے کل اعلان کیا کہ اسکول اگلے ہفتے دوبارہ کھلیں گے اور بچے ٹھیک ہیں ڑ") == "ur"

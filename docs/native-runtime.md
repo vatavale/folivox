@@ -73,6 +73,8 @@ Not offered automatically: AMD HIP on Windows (community builds in a fork; not p
 
 **Your own build.** `FOLIVOX_NATIVE_SERVER=/path/to/audiocpp_server` and `FOLIVOX_NATIVE_MODEL=/path/to/cosyvoice3.gguf`
 are used instead of the installed files (a CUDA or HIP build from source, for example); `folivox runtime` shows them.
+With `FOLIVOX_NATIVE_SERVER`, `FOLIVOX_NATIVE_BACKEND` must say the build's backend (`cuda`, `vulkan`, `metal` or `cpu`):
+Folivox refuses to start that server without it (and the studio's `/healthz` answers 503), where it once guessed `cpu`.
 
 **CPU threads.** audio.cpp uses 4 CPU threads unless told otherwise, and only CosyVoice's `--threads` passes a
 count. `FOLIVOX_NATIVE_THREADS=12` gives every server Folivox starts `--threads 12` (an engine's own count still wins).
@@ -89,7 +91,7 @@ passes the first discrete GPU to it; `folivox runtime` lists the GPUs and says w
 device = 0        # a number from `folivox runtime`; "auto" (default) = the discrete GPU if there is one
 ```
 
-or `FOLIVOX_NATIVE_DEVICE=0`. If a GPU backend finds no driver for any GPU, the render stops with an explanation that names the card it can see (from `nvidia-smi` or `/dev/dxg`) and says the driver is what is missing. Docker Desktop
+or `FOLIVOX_NATIVE_DEVICE=0`. If a GPU backend finds no driver for any GPU, the render stops with an explanation that names the card it can see (from the NVIDIA driver or `/dev/dxg`) and says the driver is what is missing. Docker Desktop
 on Windows (WSL2) gives containers CUDA and Direct3D but no Vulkan driver, so the Vulkan build cannot use the GPU in a
 container there; use the default PyTorch engine, which does use CUDA.
 

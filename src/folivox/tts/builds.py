@@ -251,7 +251,8 @@ def _gpu_fit(b: Build, hw: Hardware) -> Fit:
     if b.kind == "drama3":
         from folivox.tts import native_setup
 
-        cpu_layers = native_setup.drama3_cpu_expert_layers(b.weights_gb, gpu) or 0
+        resident = native_setup.drama3_residents_gb(gpu)
+        cpu_layers = native_setup.drama3_cpu_expert_layers(b.weights_gb, gpu, resident) or 0
         on_cpu = b.weights_gb * native_setup.DRAMA3_EXPERT_SHARE * cpu_layers / 40
         if hw.total_gb is not None and hw.total_gb < on_cpu + 4:
             return Fit("no", f"{b.title} would keep {cpu_layers} of its 40 expert layers ({on_cpu:.0f} GB) in system "
