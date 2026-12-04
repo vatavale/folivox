@@ -185,6 +185,7 @@ class MustHear:
     """A word the take must contain: its tokens in the check text and the forms it may be heard as."""
     tokens: tuple[str, ...]
     forms: tuple[str, ...]  # the spelling and the respelling
+    respellings: tuple[str, ...] = ()  # the forms that are respellings, heard by their sounds (:func:`said_as`)
 
 
 def listed(source: str, lang: str = "en", lexicon=None) -> list[MustHear]:
@@ -202,21 +203,28 @@ def must_hear(source: str, lang: str = "en", lexicon=None, names=(), capitalised
         return []
     fn = function_words(lang)
     out: dict[tuple[str, ...], set[str]] = {}
+    said: dict[tuple[str, ...], set[str]] = {}
 
-    def add(text: str, *forms: str) -> None:
+    def add(text: str, *forms: str, respelling: str = "") -> None:
         toks = tuple(canonical(text, lang).split())
         if toks and not all(t in fn for t in toks):
-            out.setdefault(toks, set()).update(f for f in forms if f)
+            out.setdefault(toks, set()).update(f for f in (*forms, respelling) if f)
+            if respelling:
+                said.setdefault(toks, set()).add(respelling)
 
     for e in getattr(lexicon, "entries", None) or ():
         word = e.word.rstrip("*")
         plain = _strip(e.plain) if e.plain else ""
         if plain and re.search(rf"(?<!\w){re.escape(plain)}", source, re.IGNORECASE):
-            add(plain, word, plain)  # the check text holds the respelling (Lexicon.apply(quality_control=True))
+            add(plain, word, respelling=plain)  # the check text holds it (Lexicon.apply(quality_control=True))
         elif e.pattern.search(source):
-            add(word, word, plain)
+            add(word, word, respelling=plain or "")  # given only as phonemes: the check text keeps the word
+
+    def made(toks: tuple[str, ...], forms: set[str]) -> MustHear:
+        return MustHear(toks, tuple(sorted(forms)), tuple(sorted(said.get(toks, ()))))
+
     if not capitalised:
-        return [MustHear(t, tuple(sorted(f))) for t, f in out.items()]
+        return [made(t, f) for t, f in out.items()]
     for name in names:
         if re.search(rf"(?<!\w){re.escape(name)}(?!\w)", source, re.IGNORECASE):
             add(name, name)
@@ -227,15 +235,16 @@ def must_hear(source: str, lang: str = "en", lexicon=None, names=(), capitalised
             continue
         if not _SENTENCE_START.search(source[max(0, m.start() - 64):m.start()]):
             add(w, w)
-    return [MustHear(t, tuple(sorted(f))) for t, f in out.items()]
+    return [made(t, f) for t, f in out.items()]
 
 
 def as_heard(reference: str, hypothesis: str, lang: str = "en", must=()) -> tuple[str, list[MustHear]]:
-    """The check text with each listed word (a must-hear word with a spelling and a respelling) in the form Whisper
-    wrote in its place, and the must-hear words to look for in it. A word read right then costs nothing whether
-    Whisper writes the name ("Zarathustra") or the respelling the engine was given ("Zara-thoos-tra"); "writes" is the
-    same sound key (:func:`sound_key`: "Zaratustra", "Zara thoos tra" count; "Mephisto feels" does not and is judged as
-    before).
+    """The check text with each listed word (a must-hear word with a spelling and a respelling) in the words Whisper
+    wrote in its place when they write one of its forms, and the must-hear words to look for in it. A word read right
+    then costs nothing whether Whisper writes the name ("Zarathustra") or the respelling the engine was given
+    ("Zara-thoos-tra"). "Writes" is the same sound key (:func:`sound_key`: "Zaratustra", "Zara thoos tra" count;
+    "Mephisto feels" does not and is judged as before), or for a respelling its sounds (:func:`said_as`: "arimun" for
+    "Ah-rih-muhn", "Kuhalin" for "Koo-huh-lin").
     Unchanged text when no form is swapped."""
     from folivox.qa import canonical, levenshtein, strip_hallucinations
 
@@ -252,18 +261,18 @@ def as_heard(reference: str, hypothesis: str, lang: str = "en", must=()) -> tupl
         if any(s <= start < e or start <= s < end for s, (e, _) in swaps.items()):
             continue  # inside a longer word already swapped
         heard = [hyp[j] for j in hyp_span(runs, start, end)]
-        runs_heard = {"".join(heard[a:b]) for a in range(len(heard)) for b in range(a + 1, min(len(heard), a + 4) + 1)}
-        if "".join(item.tokens) in runs_heard:
+        spans = [tuple(heard[a:b]) for a in range(len(heard)) for b in range(a + 1, min(len(heard), a + 4) + 1)]
+        if "".join(item.tokens) in {"".join(s) for s in spans}:
             continue  # written as the check text has it
-        keys = {sound_key(h, lang): h for h in sorted(runs_heard)}
-        forms = {tuple(canonical(f, lang).split()) for f in item.forms} - {()}
-        written = [(levenshtein("".join(f), keys[k]), f) for f in sorted(forms)
-                   if (k := sound_key("".join(f), lang)) in keys]
+        said = {"".join(canonical(r, lang).split()) for r in item.respellings}
+        forms = {"".join(canonical(f, lang).split()) for f in item.forms} - {""}
+        written = [(levenshtein(f, "".join(s)), s) for s in sorted(spans) for f in sorted(forms)
+                   if sound_key(f, lang) == sound_key("".join(s), lang)
+                   or (f in said and said_as(f, "".join(s), lang))]
         if written:
             best = min(written)[1]
-            if best != item.tokens:
-                swaps[start] = (end, best)
-                found.setdefault(item, set()).add(best)
+            swaps[start] = (end, best)
+            found.setdefault(item, set()).add(best)
     if not swaps:
         return reference, list(must)
     out: list[str] = []
@@ -276,8 +285,28 @@ def as_heard(reference: str, hypothesis: str, lang: str = "en", must=()) -> tupl
         else:
             out.append(ref[i])
             i += 1
-    extra = [MustHear(t, m.forms) for m, ts in found.items() for t in ts]
+    extra = [MustHear(t, m.forms, m.respellings) for m, ts in found.items() for t in ts]
     return " ".join(out), [*must, *extra]
+
+
+# a respelling's vowels as the sounds they write; "uh" (the unstressed vowel) is any one vowel or none
+_SAID_VOWELS = (("uh", "*"), ("oo", "u"), ("ee", "i"), ("ih", "i"), ("ah", "a"), ("eh", "e"), ("oh", "o"), ("aw", "o"))
+
+
+def said_as(respelling: str, heard: str, lang: str = "en") -> bool:
+    """Whether ``heard`` writes the sounds of ``respelling``: the same sound key once the respelling's vowels are read
+    as the sounds they stand for (oo as u, ee and ih as i, ah as a, oh and aw as o), its "uh" matching any one vowel or
+    none, since a recogniser writes that vowel as it likes ("Koo-huh-lin" heard as "Kuhalin", "Ah-rih-muhn" as
+    "arimun"). Every consonant must be there: "Arir Mun" and "Kevin" are not "Ah-rih-muhn" and "Koo-huh-lin"."""
+    s = respelling.lower()
+    for spelt, sound in _SAID_VOWELS:
+        s = s.replace(spelt, sound)
+    keys = [sound_key(p, lang) for p in s.split("*")]
+    keys = keys[:1] + [k[1:] if k.startswith("h") else k for k in keys[1:]]  # an h inside the word is silent there too
+    heard_key = sound_key(heard, lang)
+    if len("".join(keys)) < 2 or not heard_key:
+        return False
+    return re.fullmatch("[aeiou]?".join(map(re.escape, keys)), heard_key) is not None
 
 
 def hyp_span(runs, i1: int, i2: int) -> list[int]:
