@@ -264,11 +264,11 @@ def as_heard(reference: str, hypothesis: str, lang: str = "en", must=()) -> tupl
         spans = [tuple(heard[a:b]) for a in range(len(heard)) for b in range(a + 1, min(len(heard), a + 4) + 1)]
         if "".join(item.tokens) in {"".join(s) for s in spans}:
             continue  # written as the check text has it
-        said = {"".join(canonical(r, lang).split()) for r in item.respellings}
+        said = {"".join(canonical(r, lang).split()): r for r in item.respellings}  # as written: its syllables
         forms = {"".join(canonical(f, lang).split()) for f in item.forms} - {""}
         written = [(levenshtein(f, "".join(s)), s) for s in sorted(spans) for f in sorted(forms)
                    if sound_key(f, lang) == sound_key("".join(s), lang)
-                   or (f in said and said_as(f, "".join(s), lang))]
+                   or (f in said and said_as(said[f], "".join(s), lang))]
         if written:
             best = min(written)[1]
             swaps[start] = (end, best)
@@ -289,24 +289,28 @@ def as_heard(reference: str, hypothesis: str, lang: str = "en", must=()) -> tupl
     return " ".join(out), [*must, *extra]
 
 
-# a respelling's vowels as the sounds they write; "uh" (the unstressed vowel) is any one vowel or none
+# a respelling's vowels as the sounds they write; "uh" (the unstressed vowel) is any one vowel
 _SAID_VOWELS = (("uh", "*"), ("oo", "u"), ("ee", "i"), ("ih", "i"), ("ah", "a"), ("eh", "e"), ("oh", "o"), ("aw", "o"))
 
 
 def said_as(respelling: str, heard: str, lang: str = "en") -> bool:
     """Whether ``heard`` writes the sounds of ``respelling``: the same sound key once the respelling's vowels are read
-    as the sounds they stand for (oo as u, ee and ih as i, ah as a, oh and aw as o), its "uh" matching any one vowel or
-    none, since a recogniser writes that vowel as it likes ("Koo-huh-lin" heard as "Kuhalin", "Ah-rih-muhn" as
-    "arimun"). Every consonant must be there: "Arir Mun" and "Kevin" are not "Ah-rih-muhn" and "Koo-huh-lin"."""
-    s = respelling.lower()
-    for spelt, sound in _SAID_VOWELS:
-        s = s.replace(spelt, sound)
+    as the sounds they stand for (oo as u, ee and ih as i, ah as a, oh and aw as o), syllable by syllable, its "uh"
+    matching any one vowel, since a recogniser writes that vowel as it likes ("Koo-huh-lin" heard as "Kuhalin",
+    "Ah-rih-muhn" as "arimun"). Every consonant and every syllable must be there: "Arir Mun", "Kevin" and "Kulin" are
+    not "Ah-rih-muhn" and "Koo-huh-lin", and "thin" is not "uh-thee-nuh"."""
+    syllables = []
+    for s in respelling.lower().split("-"):
+        for spelt, sound in _SAID_VOWELS:
+            s = s.replace(spelt, sound)
+        syllables.append(s)
+    s = "".join(syllables)
     keys = [sound_key(p, lang) for p in s.split("*")]
     keys = keys[:1] + [k[1:] if k.startswith("h") else k for k in keys[1:]]  # an h inside the word is silent there too
     heard_key = sound_key(heard, lang)
     if len("".join(keys)) < 2 or not heard_key:
         return False
-    return re.fullmatch("[aeiou]?".join(map(re.escape, keys)), heard_key) is not None
+    return re.fullmatch("[aeiou]".join(map(re.escape, keys)), heard_key) is not None
 
 
 def hyp_span(runs, i1: int, i2: int) -> list[int]:
