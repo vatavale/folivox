@@ -804,6 +804,23 @@ def test_drama3_cpu_expert_layers(model_gb, gpu_gb, expect):
     assert ns.drama3_cpu_expert_layers(model_gb, gpu_gb) == expect
 
 
+def test_drama3_layers_leave_room_for_the_quality_check(tmp_path, monkeypatch):
+    """2026-12-01, RTX 3080 Ti (12,288 MiB), Q3 build: Folivox kept 25 expert layers on the CPU and forgot the Whisper
+    model the render's QA holds on the same card; the card spilled into the host's shared memory and a pass of three
+    fragments took 202 s against 101 s at 30 layers. Whisper's measured peak (2,348 MiB) now counts, and a card under
+    8 GB keeps Whisper on the CPU."""
+    monkeypatch.delenv("FOLIVOX_DRAMA3_CPU_EXPERT_LAYERS", raising=False)
+    q3 = 20_325_204_480  # drama-3-backbone-8bit-experts-Q3_K_S.gguf, bytes
+    assert ns.drama3_residents_gb(12.0) == pytest.approx(2348 / 1024)
+    assert ns.drama3_cpu_expert_layers(q3 / 2**30, 12.0, ns.drama3_residents_gb(12.0)) == 31
+    assert ns.drama3_residents_gb(6.0) == 0 and ns.drama3_residents_gb(None) == 0
+    gguf = tmp_path / "d.gguf"
+    with gguf.open("wb") as f:
+        f.truncate(q3)  # sparse: only its size is read
+    monkeypatch.setattr(ns, "nvidia_memory_gb", lambda index=None: 12.0)
+    assert ns.drama3_options(gguf, "cuda", 0) == (("fish_drama3.cpu_expert_layers", 31),)
+
+
 def test_drama3_options_follow_setting(tmp_path, monkeypatch):
     monkeypatch.delenv("FOLIVOX_DRAMA3_CPU_EXPERT_LAYERS", raising=False)
     gguf = tmp_path / "d.gguf"

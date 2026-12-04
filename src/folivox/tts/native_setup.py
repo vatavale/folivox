@@ -259,17 +259,34 @@ def nvidia_memory_gb(index: int | None = None) -> float | None:
 
 DRAMA3_EXPERT_SHARE = 0.85  # part of a Drama 3 GGUF that is routed experts, spread over its 40 layers
 DRAMA3_OVERHEAD_GB = 3.0  # GiB: context, activations, codec and the CUDA runtime on the GPU
+WHISPER_PEAK_MIB = 2348  # the QA's faster-whisper large-v3-turbo, float16, on the card next to the engine (measured)
 
 
-def drama3_cpu_expert_layers(model_gb: float, gpu_gb: float | None) -> int | None:  # sizes in GiB
+def drama3_cpu_expert_layers(model_gb: float, gpu_gb: float | None, resident_gb: float = 0.0) -> int | None:
     """How many of Drama 3's 40 expert layers to keep on the CPU so the rest fits the GPU; None = engine default.
+    ``resident_gb``: what the render's other models hold on the same card (:func:`drama3_residents_gb`). Sizes in GiB.
 
     Matches the upstream starting points within a layer or two (16 GB card: 8 for Q2, 12 for Q3)."""
     if not gpu_gb:
         return None
     per_layer = model_gb * DRAMA3_EXPERT_SHARE / 40
-    need = model_gb + DRAMA3_OVERHEAD_GB - gpu_gb
+    need = model_gb + DRAMA3_OVERHEAD_GB + resident_gb - gpu_gb
     return int(max(0, min(40, -(-need // per_layer)))) if need > 0 else 0
+
+
+def drama3_residents_gb(gpu_gb: float | None) -> float:
+    """GiB the render's quality check holds on the card next to Drama 3: Whisper (large-v3-turbo, float16, at its
+    measured peak) when the card is large enough for the QA to put it there (folivox.gpu.whisper_device).
+
+    Without it Drama 3 kept 25 of its Q3 build's expert layers on the CPU on a 12 GB RTX 3080 Ti, the card spilled
+    1.3-2.0 GB into the host's shared memory, and a fragment took up to 4 times as long; with 30 to 32 a pass took half
+    the time and spilled a third as much."""
+    if not gpu_gb:
+        return 0.0
+    from folivox import gpu
+
+    whisper = gpu_gb * 2**30 / 1e9 >= gpu.MIN_WHISPER_VRAM_GB  # whisper_device's rule, in its decimal GB
+    return WHISPER_PEAK_MIB / 1024 if whisper else 0.0
 
 
 def drama3_options(model: Path, backend: str, device: int | None, configured=None) -> tuple:
@@ -282,7 +299,8 @@ def drama3_options(model: Path, backend: str, device: int | None, configured=Non
             size = model.stat().st_size / 2**30
         except OSError:
             return ()
-        value = drama3_cpu_expert_layers(size, nvidia_memory_gb(device))
+        gpu_gb = nvidia_memory_gb(device)
+        value = drama3_cpu_expert_layers(size, gpu_gb, drama3_residents_gb(gpu_gb))
         if value is None:
             return ()
     return (("fish_drama3.cpu_expert_layers", int(value)),)
