@@ -30,6 +30,11 @@ from pathlib import Path
 
 from platformdirs import user_data_dir
 
+try:
+    import resource  # POSIX only
+except ImportError:  # Windows writes no core files
+    resource = None
+
 CATALOG_FILE = Path(__file__).with_name("native_catalog.json")
 READY = "ready.json"
 SERVER_ENV, MODEL_ENV, DIR_ENV = "FOLIVOX_NATIVE_SERVER", "FOLIVOX_NATIVE_MODEL", "FOLIVOX_NATIVE_DIR"
@@ -225,6 +230,17 @@ def installed_binary(backend: str = "auto") -> tuple[Binary, Path] | None:
         if (srv := find_server(d)) is not None:
             return b, srv
     return None
+
+
+def forbid_core_files() -> None:
+    """Set this process's core file limit, soft and hard, to 0; every process it starts inherits it. Called by
+    :func:`folivox.cli.main` before any command (and so before any thread) runs; does nothing on Windows.
+
+    A crashed audio.cpp server with a model loaded otherwise leaves a core of all its host memory in its working
+    folder, the engine's own: 1.6 to 12.8 GB each on a CUDA host, where Drama 3 keeps expert layers in RAM. For a
+    backtrace, ggml prints one with its abort message to stderr, which is audiocpp_server.log."""
+    if resource is not None:
+        resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
 
 
 def server_env(server: Path, base: dict | None = None) -> dict[str, str]:

@@ -160,12 +160,12 @@ class Server:
     def stop(self) -> None:
         p, self.proc = self.proc, None
         if p is not None and p.poll() is None:
-            p.terminate()
-            try:
-                p.wait(10)
-            except subprocess.TimeoutExpired:
-                p.kill()
-                p.wait(10)
+            # A hard stop, never SIGTERM: on SIGTERM audio.cpp leaves its accept loop and frees the loaded model while
+            # a request thread it detached may still be generating with it; that thread then finds its GPU buffers
+            # gone and aborts in ggml (three core dumps on one machine, one a request stopped for taking too long). The
+            # server keeps nothing worth saving, and on Windows terminate() is this same hard stop.
+            p.kill()
+            p.wait(10)
         if self._tmp:
             shutil.rmtree(self._tmp, ignore_errors=True)
             self._tmp = None

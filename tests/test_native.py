@@ -3,7 +3,9 @@
 import hashlib
 import io
 import json
+import os
 import shutil
+import subprocess
 import sys
 import tarfile
 import types
@@ -307,6 +309,87 @@ def test_stuck_server_is_killed(fake_engine, monkeypatch):
         assert not eng._server.alive()
     finally:
         eng.close()
+
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIX signals")
+def test_a_busy_server_is_stopped_without_sigterm(fake_engine, tmp_path, monkeypatch):
+    """On SIGTERM audio.cpp frees its model while a request thread still uses it, and that thread aborts: a server
+    stopped in the middle of a request (here a stuck one) gets SIGKILL, which it never sees."""
+    import signal
+
+    from folivox.tts.base import SynthTimeout
+
+    voice, _ = fake_engine
+    mark = tmp_path / "got-sigterm"
+    monkeypatch.setenv("FAKE_MODE", "hang")
+    monkeypatch.setenv("FAKE_TERM_MARK", str(mark))
+    monkeypatch.setattr(native, "synth_timeout", lambda chars: 1.0)
+    eng = native.NativeCosyVoiceEngine()
+    proc = eng._server.proc
+    try:
+        with pytest.raises(SynthTimeout):
+            eng.synthesize("Зависнет.", voice)
+        assert proc.returncode == -signal.SIGKILL
+        assert not mark.exists()
+    finally:
+        eng.close()
+
+
+_CORE_PROBE = """
+import json, resource, sys
+from pathlib import Path
+
+soft, hard = resource.getrlimit(resource.RLIMIT_CORE)
+resource.setrlimit(resource.RLIMIT_CORE, (hard, hard))  # as in the container: unlimited
+from folivox import cli
+from folivox.tts import native
+
+out = {}
+
+def command():  # stands in for the command typer would run, after main's start-up
+    out["self"] = list(resource.getrlimit(resource.RLIMIT_CORE))
+    if "--server" in sys.argv:  # an option: main reads a bare first word as a book to render
+        native.server_command = lambda server: [sys.executable, FAKE]
+        s = native.Server(native.Spec(Path(SERVER), Path(MODEL), "cpu"))
+        s.start()
+        try:
+            limits = Path(f"/proc/{s.proc.pid}/limits").read_text().splitlines()
+            out["server"] = next(x for x in limits if x.startswith("Max core file size")).split()[4:6]
+        finally:
+            s.stop()
+
+cli.app = command
+cli.main()
+print(json.dumps(out))
+"""
+
+
+def _core_probe(tmp_path, *args):
+    import resource
+
+    if resource.getrlimit(resource.RLIMIT_CORE)[1] == 0:
+        pytest.skip("this shell allows no core file at all, so a limit of 0 cannot be told apart")
+    srv, model = tmp_path / "audiocpp_server", tmp_path / "m.gguf"
+    srv.write_bytes(b"x")
+    model.write_bytes(b"x")
+    code = f"FAKE, SERVER, MODEL = {str(FAKE)!r}, {str(srv)!r}, {str(model)!r}\n" + _CORE_PROBE
+    env = {**os.environ, ns.DIR_ENV: str(tmp_path / "native")}
+    r = subprocess.run([sys.executable, "-c", code, *args], capture_output=True, text=True, timeout=120, env=env)
+    assert r.returncode == 0, r.stderr
+    return json.loads(r.stdout.strip().splitlines()[-1])
+
+
+@pytest.mark.skipif(os.name == "nt", reason="RLIMIT_CORE is POSIX")
+def test_the_cli_forbids_core_files_before_any_command(tmp_path):
+    """A crashed server with a model loaded dumped 1.6 to 12.8 GB next to the engine. folivox's start-up sets its
+    own core limit to 0, soft and hard, before the command runs, whatever it inherited (unlimited in the container)."""
+    assert _core_probe(tmp_path)["self"] == [0, 0]
+
+
+@pytest.mark.skipif(not sys.platform.startswith("linux"), reason="reads /proc/<pid>/limits")
+def test_a_server_started_by_folivox_writes_no_core_file(tmp_path):
+    """The audio.cpp server (here the fake, a real child process) inherits the limit: its own reads 0."""
+    assert _core_probe(tmp_path, "--server")["server"] == ["0", "0"]
 
 
 def test_engine_without_install_says_what_to_do():
