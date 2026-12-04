@@ -420,7 +420,7 @@ def _best_take(prefetch, asr, opts: RenderOptions, key: str, text: str, source: 
     lang = fragment_lang or opts.lang or "ru"
     limit = threshold_for(source, opts.qa_threshold, lang)
     level = opts.qa_level if opts.qa_level in QA_LEVELS else "standard"
-    must = _must_hear(opts, source, lang) if asr is not None and level == "high" else ()
+    must = ((_must_hear if level == "high" else _listed)(opts, source, lang)) if asr is not None else ()
     takes = max(1, opts.max_takes if asr else 1)
     if asr is not None and _mostly_foreign(source, lang):
         asr, takes = None, 1  # the recogniser writes Latin words in Cyrillic: the check could only ever fail
@@ -475,6 +475,14 @@ def _best_take(prefetch, asr, opts: RenderOptions, key: str, text: str, source: 
     if split_score < best[0]:
         return split_score, audio, joined, attempts
     return best[0], best[1], best[2], attempts
+
+
+def _listed(opts: RenderOptions, source: str, lang: str):
+    """The fragment's Words to check entries: a listed word passes the text check as its spelling or its respelling
+    (folivox.qa.words.as_heard)."""
+    from folivox.qa import words
+
+    return words.listed(source, lang, _qa_lexicon(tuple(opts.pronounce)))
 
 
 def _must_hear(opts: RenderOptions, source: str, lang: str):

@@ -94,7 +94,7 @@ recogniser's word has to sound like the spelling or the respelling (`Zarathustra
 again. A misreading that only moves the stress cannot be heard this way.
 
 Quality control compares the recording with the respelled text, never with phoneme markup, so a respelling does
-not cause pointless retakes.
+not cause pointless retakes; at every level a listed word also passes when the recogniser writes its spelling.
 
 ## Limits
 

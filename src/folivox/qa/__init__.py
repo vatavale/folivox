@@ -45,14 +45,21 @@ def cer(reference: str, hypothesis: str, lang: str = "ru") -> float:
     return levenshtein(ref, hyp) / len(ref)
 
 
+RATE_MIN_CHARS = 40  # a shorter fragment's speaking rate is not judged: a title's pace is mostly its pauses
+
+
+def _length(reference: str, lang: str) -> int:
+    """The check text's length in letters; one CJK character carries about as much as three letters."""
+    n = len(canonical(reference, lang))
+    return n * 3 if lang in ("zh", "ja", "ko") else n
+
+
 def threshold_for(reference: str, base: float, lang: str = "ru") -> float:
     """Short colloquial lines («Не-а.», «Покажь.») are where Whisper itself errs most:
     one wrong letter is already 20–30 % CER, so retakes would only burn time."""
-    n = len(canonical(reference, lang))
+    n = _length(reference, lang)
     if not languages.has_rules(lang):
         base *= 1.5  # digits and abbreviations are left to the voice, Whisper writes them its own way
-    if lang in ("zh", "ja", "ko"):
-        n *= 3  # one CJK character carries about as much as three letters
     if n < 15:
         return max(base, 0.35)
     if n < 40:
@@ -63,20 +70,28 @@ def threshold_for(reference: str, base: float, lang: str = "ru") -> float:
 def score(reference: str, hypothesis: str, duration: float, lang: str = "ru", level: str = "low",
           must=()) -> float:
     """Lower is better. CER plus a penalty for speaking rate outside the language's plausible range
-    (swallowed words, long silence, babbling) even if Whisper is forgiving.
+    (swallowed words, long silence, babbling) even if Whisper is forgiving; a fragment under
+    :data:`RATE_MIN_CHARS` letters (a title, a short line) has no rate penalty, its pace being mostly its pauses.
 
-    Above the low QA level, each word error adds :data:`folivox.qa.words.WORD_PENALTY` (more than any threshold,
-    so one fails the take): a content word swapped, dropped or added (standard), and a must-hear word (``must``,
-    see :func:`folivox.qa.words.must_hear`) not heard as its spelling or respelling (high)."""
+    ``must``: the fragment's must-hear words (:func:`folivox.qa.words.listed` or :func:`folivox.qa.words.must_hear`).
+    A listed word (Words to check) counts as read right whether Whisper writes its spelling or its respelling
+    (:func:`folivox.qa.words.as_heard`). Above the low QA level, each word error adds
+    :data:`folivox.qa.words.WORD_PENALTY` (more than any threshold, so one fails the take): a content word swapped,
+    dropped or added (standard), and a must-hear word not heard as its spelling or respelling (high)."""
+    chars = len(canonical(reference, lang))
+    n = chars * 3 if lang in ("zh", "ja", "ko") else chars
+    if must:
+        from folivox.qa import words
+
+        reference, must = words.as_heard(reference, hypothesis, lang, must)
     s = cer(reference, strip_hallucinations(hypothesis, reference, lang), lang)
     if level != "low":
         from folivox.qa import words
 
         s += words.WORD_PENALTY * words.check(reference, hypothesis, lang, must).count(level)
-    n = len(canonical(reference, lang))
     lo, hi = languages.get(lang).cps
-    if duration > 0 and n >= (20 if lo > 5 else 8):
-        cps = n / duration
+    if duration > 0 and n >= RATE_MIN_CHARS:
+        cps = chars / duration
         if cps < lo:
             s += (lo - cps) / lo
         elif cps > hi:

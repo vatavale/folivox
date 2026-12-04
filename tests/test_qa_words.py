@@ -1,7 +1,7 @@
 """Word-level QA check (folivox.qa.words): swapped words and misread names in full-length fragments.
 
 The fixtures are real recogniser output: faster-whisper large-v3-turbo at temperature 0 on takes of the perf-qa set
-(docs/perf/2026-12-01/perf-qa.md, CosyVoice 3, Aesop tr. Townsend and Krylov, public domain). The CER check passed
+(tools/perf/qa, CosyVoice 3, Aesop tr. Townsend and Krylov, public domain). The CER check passed
 every one of the swapped-word takes below at the standard level.
 """
 
@@ -130,7 +130,7 @@ def test_a_take_that_says_another_word_is_caught_even_when_labelled_good():
     assert W.check(ref, hyp, "en").errors == [("at least", "the cat")]
 
 
-# Real transcripts of the word set (scripts/perf/qa_word_evalset.json, Fish S2 and CosyVoice 3, LibriVox voices):
+# Real transcripts of the word set (tools/perf/qa/qa_word_evalset.json, Fish S2 and CosyVoice 3, LibriVox voices):
 # names given to the engine as a wrong respelling ("Lucky-fer"), Words to check entries, a native Russian voice.
 WORDSET = {
     "mname-n02-A": ("In the poem, Lucifer stands alone upon the burning lake and looks across the dark water toward "
@@ -318,3 +318,63 @@ def test_a_misread_name_is_retaken_at_high_only():
         opts = RenderOptions(output=Path("x.m4b"), voice_wav=Path("v.wav"), max_takes=3, qa_level=level,
                              qa_threshold=QA_LEVELS[level], lang="en")
         assert len(_best_take(synth, _Echo(synth), opts, "k", ref, ref)[3]) == takes, level
+
+
+# ---------------------------------------------------------------- listed words, and short fragments
+# Word-set takes (written for this check, Fish S2 and CosyVoice 3, stock LibriVox voices), live Whisper transcripts.
+TIRESIAS = ("The blind prophet Tie-ree-see-us raised his staff and told the king, in a voice that carried to every "
+            "corner of the hall, that the man he was seeking stood before him.")
+MEPHISTO = ("In the old play, Meffi-stoffe-leez bows politely to the scholar and offers him youth, wealth and "
+            "knowledge, asking only for a small signature written at the bottom of a page.")
+
+
+def _listed(word, say, text):
+
+    return W.listed(text, "en", _lexicon(word, say))
+
+
+@pytest.mark.parametrize("ref,hyp,dur,word,say", [
+    # n07-B, read right: Whisper writes the name, the check text holds the respelling
+    (MEPHISTO, "In the old play, Mephistopheles bows politely to the scholar and offers him youth, wealth and "
+               "knowledge, asking only for a small signature written at the bottom of a page.", 12.36,
+     "Mephistopheles", "Meffi-stoffe-leez"),
+    # n06-B, read right
+    (TIRESIAS, "The blind prophet Tiresias raised his staff and told the king, in a voice that carried to every "
+               "corner of the hall, that the man he was seeking stood before him.", 10.2, "Tiresias",
+     "Tie-ree-see-us"),
+])
+def test_a_listed_word_written_as_its_spelling_costs_nothing(ref, hyp, dur, word, say):
+    """A listed word passes the text check whether Whisper writes its spelling or its respelling."""
+    must = _listed(word, say, ref)
+    for level in ("low", "standard", "high"):
+        assert score(ref, hyp, dur, "en", level, must) == score(ref.replace(say, word), hyp, dur, "en", level)
+    assert score(ref, hyp, dur, "en", "standard", must) == 0
+
+
+def test_a_listed_word_written_otherwise_is_judged_as_before():
+    """mname-n07-B: the engine read a wrong respelling; Whisper wrote neither form, so nothing is forgiven."""
+    hyp = ("In the old play, Mephisto feels Bose politely to the scholar, and offers him youth, wealth and knowledge, "
+           "asking only for a small signature written at the bottom of a page.")
+    must = _listed("Mephistopheles", "Meffi-stoffe-leez", MEPHISTO)
+    assert score(MEPHISTO, hyp, 11.59, "en", "standard", must) == score(MEPHISTO, hyp, 11.59, "en", "standard")
+    assert score(MEPHISTO, hyp, 11.59, "en", "standard", must) > threshold_for(MEPHISTO, STANDARD, "en")
+
+
+def test_a_swapped_word_still_fails_beside_a_listed_word_written_as_its_spelling():
+    """swap-n06-A: the name is forgiven, the swapped word is not."""
+    hyp = ("The blind prophet Tiresias raised his sword and told the king, in a voice that carried to every corner "
+           "of the hall, that the man he was seeking stood before him.")
+    must = _listed("Tiresias", "Tie-ree-see-us", TIRESIAS)
+    assert score(TIRESIAS, hyp, 9.01, "en", "standard", must) > threshold_for(TIRESIAS, STANDARD, "en")
+
+
+def test_a_short_fragment_has_no_rate_penalty_but_keeps_the_text_check():
+    """t01-s11: a good title read slowly (22 letters in 4.23 s) failed on its rate alone."""
+    title = "The Wolf and the Lamb."
+    for level in ("low", "standard", "high"):
+        assert score(title, "the wolf and the lamb", 4.23, "en", level) == 0
+        assert score(title, "the wolf and the lamp", 4.23, "en", level) > 0  # the text still counts
+    assert score(title, "the wolf", 4.23, "en", "standard") > threshold_for(title, STANDARD, "en")
+    long = SWAPPED["swap-f09"][0]
+    assert score(long, long, 60.0, "en", "standard") > threshold_for(long, STANDARD, "en")  # 40+ letters: judged
+

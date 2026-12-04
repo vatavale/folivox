@@ -1,7 +1,7 @@
 """Word-level check of a take: the words of the text the recogniser did not hear.
 
 The character error rate over a whole fragment (:func:`folivox.qa.cer`) lets one wrong word through: in a fragment of
-40 words, a swapped word or a misread name is 1-4 % CER, under every QA level (docs/perf/2026-12-01/qa-word-check.md).
+40 words, a swapped word or a misread name is 1-4 % CER, under every QA level (tools/perf/qa).
 This module aligns the recognised words with the expected ones and judges each difference on its own:
 
 - a difference in function words only (the, of, и, le) is ignored;
@@ -187,7 +187,12 @@ class MustHear:
     forms: tuple[str, ...]  # the spelling and the respelling
 
 
-def must_hear(source: str, lang: str = "en", lexicon=None, names=()) -> list[MustHear]:
+def listed(source: str, lang: str = "en", lexicon=None) -> list[MustHear]:
+    """The fragment's Words to check entries, each heard right as its spelling or its respelling."""
+    return must_hear(source, lang, lexicon, (), capitalised=False)
+
+
+def must_hear(source: str, lang: str = "en", lexicon=None, names=(), capitalised: bool = True) -> list[MustHear]:
     """The must-hear words of a fragment's check text: Words to check entries (heard as the spelling or the
     respelling), the book's names, and words capitalised in mid-sentence that the fragment never writes in lower
     case (Golgotha in "the road to Golgotha"; not the first word of a sentence)."""
@@ -210,6 +215,8 @@ def must_hear(source: str, lang: str = "en", lexicon=None, names=()) -> list[Mus
             add(plain, word, plain)  # the check text holds the respelling (Lexicon.apply(quality_control=True))
         elif e.pattern.search(source):
             add(word, word, plain)
+    if not capitalised:
+        return [MustHear(t, tuple(sorted(f))) for t, f in out.items()]
     for name in names:
         if re.search(rf"(?<!\w){re.escape(name)}(?!\w)", source, re.IGNORECASE):
             add(name, name)
@@ -221,6 +228,68 @@ def must_hear(source: str, lang: str = "en", lexicon=None, names=()) -> list[Mus
         if not _SENTENCE_START.search(source[max(0, m.start() - 64):m.start()]):
             add(w, w)
     return [MustHear(t, tuple(sorted(f))) for t, f in out.items()]
+
+
+def as_heard(reference: str, hypothesis: str, lang: str = "en", must=()) -> tuple[str, list[MustHear]]:
+    """The check text with each listed word (a must-hear word with a spelling and a respelling) in the form Whisper
+    wrote in its place, and the must-hear words to look for in it. A word read right then costs nothing whether
+    Whisper writes the name ("Zarathustra") or the respelling the engine was given ("Zara-thoos-tra"); "writes" is the
+    same sound key (:func:`sound_key`: "Zaratustra", "Zara thoos tra" count; "Mephisto feels" does not and is judged as
+    before).
+    Unchanged text when no form is swapped."""
+    from folivox.qa import canonical, levenshtein, strip_hallucinations
+
+    items = [m for m in must if len(m.forms) > 1]
+    if not items or lang in _NO_SPACES:
+        return reference, list(must)
+    ref = canonical(reference, lang).split()
+    hyp = canonical(strip_hallucinations(hypothesis, reference, lang), lang).split()
+    runs = align(ref, hyp, lang)
+    swaps: dict[int, tuple[int, tuple[str, ...]]] = {}
+    found: dict[MustHear, set[tuple[str, ...]]] = {}
+    for start, item in _positions(ref, items):
+        end = start + len(item.tokens)
+        if any(s <= start < e or start <= s < end for s, (e, _) in swaps.items()):
+            continue  # inside a longer word already swapped
+        heard = [hyp[j] for j in hyp_span(runs, start, end)]
+        runs_heard = {"".join(heard[a:b]) for a in range(len(heard)) for b in range(a + 1, min(len(heard), a + 4) + 1)}
+        if "".join(item.tokens) in runs_heard:
+            continue  # written as the check text has it
+        keys = {sound_key(h, lang): h for h in sorted(runs_heard)}
+        forms = {tuple(canonical(f, lang).split()) for f in item.forms} - {()}
+        written = [(levenshtein("".join(f), keys[k]), f) for f in sorted(forms)
+                   if (k := sound_key("".join(f), lang)) in keys]
+        if written:
+            best = min(written)[1]
+            if best != item.tokens:
+                swaps[start] = (end, best)
+                found.setdefault(item, set()).add(best)
+    if not swaps:
+        return reference, list(must)
+    out: list[str] = []
+    i = 0
+    while i < len(ref):
+        if i in swaps:
+            end, toks = swaps[i]
+            out += toks
+            i = end
+        else:
+            out.append(ref[i])
+            i += 1
+    extra = [MustHear(t, m.forms) for m, ts in found.items() for t in ts]
+    return " ".join(out), [*must, *extra]
+
+
+def hyp_span(runs, i1: int, i2: int) -> list[int]:
+    """The heard tokens aligned with reference tokens i1..i2 (of :func:`align`): one to one in an equal run, the
+    whole difference otherwise."""
+    out: list[int] = []
+    for op, a1, a2, b1, b2 in runs:
+        if op == "equal":
+            out += [b1 + (i - a1) for i in range(max(a1, i1), min(a2, i2))]
+        elif a1 < i2 and i1 < max(a2, a1 + 1):
+            out += list(range(b1, b2))
+    return sorted(set(out))
 
 
 def _strip(respelling: str) -> str:

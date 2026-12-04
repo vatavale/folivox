@@ -1,0 +1,504 @@
+{
+ "source": "Sentences written for this eval (2026-12-01), released to the public domain; names from Greek, Zoroastrian and Christian tradition and from Goethe's Faust (public domain). Russian/French fragments r01-r03, p01-p02: Krylov (1807), La Fontaine (1668), public domain. German/Spanish: sentences written for this eval.",
+ "voices": {
+  "A": {
+   "engine": "cosyvoice3",
+   "voice": "en-anna-simon"
+  },
+  "B": {
+   "engine": "fish_audio",
+   "voice": "en-peter-yearsley"
+  },
+  "C": {
+   "engine": "cosyvoice3",
+   "voice": "en-wayne-cooke"
+  },
+  "D": {
+   "engine": "fish_audio",
+   "voice": "en-kalynda"
+  },
+  "RU1": {
+   "engine": "cosyvoice3",
+   "voice": "ru-alexander-myltsev"
+  },
+  "RU2": {
+   "engine": "fish_audio",
+   "voice": "ru-anastasiia-solokha"
+  },
+  "FR1": {
+   "engine": "cosyvoice3",
+   "voice": "fr-agnes"
+  },
+  "FR2": {
+   "engine": "fish_audio",
+   "voice": "fr-gilles-g-le-blanc"
+  },
+  "DE1": {
+   "engine": "cosyvoice3",
+   "voice": "de-karlsson"
+  },
+  "DE2": {
+   "engine": "fish_audio",
+   "voice": "de-eva-k"
+  },
+  "ES1": {
+   "engine": "cosyvoice3",
+   "voice": "es-carmen-linan"
+  },
+  "ES2": {
+   "engine": "fish_audio",
+   "voice": "es-fernando-falcoff"
+  }
+ },
+ "fragments": [
+  {
+   "id": "n01",
+   "lang": "en",
+   "text": "When the old priest spoke of Zarathustra, the lamps along the wall seemed to burn lower, and the children in the back row drew closer to their mothers on the narrow benches.",
+   "lexicon": [
+    [
+     "Zarathustra",
+     "Zah-rah-thoos-trah"
+    ]
+   ]
+  },
+  {
+   "id": "n02",
+   "lang": "en",
+   "text": "In the poem, Lucifer stands alone upon the burning lake and looks across the dark water toward the gates, remembering the morning when he was the brightest of the angels."
+  },
+  {
+   "id": "n03",
+   "lang": "en",
+   "text": "The pilgrims climbed the stony road to Golgotha in silence, carrying their lanterns low against the wind, and none of them spoke again until they reached the top of the hill."
+  },
+  {
+   "id": "n04",
+   "lang": "en",
+   "text": "Every spring the farmers left a basket of grain at the edge of the field for Persephone, believing that she would carry their thanks down to the halls beneath the earth."
+  },
+  {
+   "id": "n05",
+   "lang": "en",
+   "text": "Prometheus watched the shepherds gather around the first fire he had given them, and for a moment he forgot the price that the gods would ask of him for his gift."
+  },
+  {
+   "id": "n06",
+   "lang": "en",
+   "text": "The blind prophet Tiresias raised his staff and told the king, in a voice that carried to every corner of the hall, that the man he was seeking stood before him.",
+   "lexicon": [
+    [
+     "Tiresias",
+     "Tie-ree-see-us"
+    ]
+   ]
+  },
+  {
+   "id": "n07",
+   "lang": "en",
+   "text": "In the old play, Mephistopheles bows politely to the scholar and offers him youth, wealth and knowledge, asking only for a small signature written at the bottom of a page.",
+   "lexicon": [
+    [
+     "Mephistopheles",
+     "Meffi-stoffe-leez"
+    ]
+   ]
+  },
+  {
+   "id": "n08",
+   "lang": "en",
+   "text": "The villagers believed that Beelzebub himself had cursed the mill, for the wheel turned backward every night at midnight and the miller's dog would not go near it."
+  },
+  {
+   "id": "n09",
+   "lang": "en",
+   "text": "Zeus sent his eagle down to the green hills of Troy, and it carried the young shepherd Ganymede up to the mountain, where he poured wine for the gods at their table."
+  },
+  {
+   "id": "n10",
+   "lang": "en",
+   "text": "Clytemnestra waited at the door of the palace with a smile on her face, while the watchman on the roof sang of the beacon fires that announced the fall of Troy."
+  },
+  {
+   "id": "n11",
+   "lang": "en",
+   "text": "The followers of Ormazd kept a flame burning in the temple day and night, for they said that the light of the fire was the light of truth against the darkness."
+  },
+  {
+   "id": "n12",
+   "lang": "en",
+   "text": "Hephaestus worked all night at his forge beneath the mountain, and the sparks that flew from his hammer rose into the sky like a second crowd of stars."
+  },
+  {
+   "id": "nt1",
+   "lang": "en",
+   "text": "Zarathustra and Ormazd."
+  },
+  {
+   "id": "nt2",
+   "lang": "en",
+   "text": "The Fall of Lucifer."
+  },
+  {
+   "id": "nt3",
+   "lang": "en",
+   "text": "Persephone."
+  },
+  {
+   "id": "nt4",
+   "lang": "en",
+   "text": "The Road to Golgotha."
+  },
+  {
+   "id": "r01",
+   "lang": "ru",
+   "text": "Уж сколько раз твердили миру, что лесть гнусна, вредна; но только всё не впрок, и в сердце льстец всегда отыщет уголок."
+  },
+  {
+   "id": "r02",
+   "lang": "ru",
+   "text": "Вороне где-то бог послал кусочек сыру; на ель Ворона взгромоздясь, позавтракать было совсем уж собралась, да позадумалась, а сыр во рту держала."
+  },
+  {
+   "id": "r03",
+   "lang": "ru",
+   "text": "На ту беду Лиса близёхонько бежала; вдруг сырный дух Лису остановил: Лисица видит сыр, Лисицу сыр пленил."
+  },
+  {
+   "id": "p01",
+   "lang": "fr",
+   "text": "Maître Corbeau, sur un arbre perché, tenait en son bec un fromage. Maître Renard, par l'odeur alléché, lui tint à peu près ce langage."
+  },
+  {
+   "id": "p02",
+   "lang": "fr",
+   "text": "Et bonjour, Monsieur du Corbeau. Que vous êtes joli ! que vous me semblez beau ! Sans mentir, si votre ramage se rapporte à votre plumage, vous êtes le phénix des hôtes de ces bois."
+  },
+  {
+   "id": "d01",
+   "lang": "de",
+   "text": "Am Abend saß der alte Fischer vor seiner Hütte am Ufer und flickte die Netze, während seine Frau in der Küche das Brot für den nächsten Morgen backte."
+  },
+  {
+   "id": "e01",
+   "lang": "es",
+   "text": "Cuando llegó el invierno, el viejo pastor bajó las ovejas de la montaña y las guardó en el establo, junto al molino que había construido su abuelo."
+  }
+ ],
+ "renders": {
+  "good": {
+   "n*": [
+    "A",
+    "B",
+    "C",
+    "D"
+   ],
+   "nt*": [
+    "A",
+    "B",
+    "C",
+    "D"
+   ],
+   "r*": [
+    "RU1",
+    "RU2"
+   ],
+   "p*": [
+    "FR1",
+    "FR2"
+   ],
+   "d01": [
+    "DE1",
+    "DE2"
+   ],
+   "e01": [
+    "ES1",
+    "ES2"
+   ]
+  },
+  "bad": [
+   "A",
+   "B"
+  ]
+ },
+ "spoken_variants": [
+  {
+   "id": "mname-n01",
+   "of": "n01",
+   "kind": "mispronounced_name",
+   "say": [
+    "Zah-rah-thoos-trah",
+    "Zarry-thrust-ah"
+   ]
+  },
+  {
+   "id": "mname-n02",
+   "of": "n02",
+   "kind": "mispronounced_name",
+   "say": [
+    "Lucifer",
+    "Lucky-fer"
+   ]
+  },
+  {
+   "id": "mname-n03",
+   "of": "n03",
+   "kind": "mispronounced_name",
+   "say": [
+    "Golgotha",
+    "Gol-go-tay"
+   ]
+  },
+  {
+   "id": "mname-n04",
+   "of": "n04",
+   "kind": "mispronounced_name",
+   "say": [
+    "Persephone",
+    "Persy-phone"
+   ]
+  },
+  {
+   "id": "mname-n05",
+   "of": "n05",
+   "kind": "mispronounced_name",
+   "say": [
+    "Prometheus",
+    "Pro-meth-use"
+   ]
+  },
+  {
+   "id": "mname-n06",
+   "of": "n06",
+   "kind": "mispronounced_name",
+   "say": [
+    "Tie-ree-see-us",
+    "Tire-sigh-as"
+   ]
+  },
+  {
+   "id": "mname-n07",
+   "of": "n07",
+   "kind": "mispronounced_name",
+   "say": [
+    "Meffi-stoffe-leez",
+    "Mephisto-feels"
+   ]
+  },
+  {
+   "id": "mname-n08",
+   "of": "n08",
+   "kind": "mispronounced_name",
+   "say": [
+    "Beelzebub",
+    "Bells-a-bub"
+   ]
+  },
+  {
+   "id": "mname-n09",
+   "of": "n09",
+   "kind": "mispronounced_name",
+   "say": [
+    "Ganymede",
+    "Ganny-meedy"
+   ]
+  },
+  {
+   "id": "mname-n10",
+   "of": "n10",
+   "kind": "mispronounced_name",
+   "say": [
+    "Clytemnestra",
+    "Clint-em-nester"
+   ]
+  },
+  {
+   "id": "mname-n11",
+   "of": "n11",
+   "kind": "mispronounced_name",
+   "say": [
+    "Ormazd",
+    "Or-mazzed"
+   ]
+  },
+  {
+   "id": "mname-n12",
+   "of": "n12",
+   "kind": "mispronounced_name",
+   "say": [
+    "Hephaestus",
+    "Hef-ace-tus"
+   ]
+  },
+  {
+   "id": "swap-n01",
+   "of": "n01",
+   "kind": "swapped_word",
+   "say": [
+    "the lamps",
+    "the candles"
+   ]
+  },
+  {
+   "id": "swap-n02",
+   "of": "n02",
+   "kind": "swapped_word",
+   "say": [
+    "burning lake",
+    "burning sea"
+   ]
+  },
+  {
+   "id": "swap-n03",
+   "of": "n03",
+   "kind": "swapped_word",
+   "say": [
+    "their lanterns",
+    "their torches"
+   ]
+  },
+  {
+   "id": "swap-n04",
+   "of": "n04",
+   "kind": "swapped_word",
+   "say": [
+    "basket of grain",
+    "basket of apples"
+   ]
+  },
+  {
+   "id": "swap-n05",
+   "of": "n05",
+   "kind": "swapped_word",
+   "say": [
+    "the shepherds",
+    "the children"
+   ]
+  },
+  {
+   "id": "swap-n06",
+   "of": "n06",
+   "kind": "swapped_word",
+   "say": [
+    "his staff",
+    "his sword"
+   ]
+  },
+  {
+   "id": "swap-n07",
+   "of": "n07",
+   "kind": "swapped_word",
+   "say": [
+    "the scholar",
+    "the soldier"
+   ]
+  },
+  {
+   "id": "swap-n08",
+   "of": "n08",
+   "kind": "swapped_word",
+   "say": [
+    "cursed the mill",
+    "cursed the church"
+   ]
+  },
+  {
+   "id": "swap-n09",
+   "of": "n09",
+   "kind": "swapped_word",
+   "say": [
+    "his eagle",
+    "his raven"
+   ]
+  },
+  {
+   "id": "swap-n10",
+   "of": "n10",
+   "kind": "swapped_word",
+   "say": [
+    "the watchman",
+    "the servant"
+   ]
+  },
+  {
+   "id": "swap-n11",
+   "of": "n11",
+   "kind": "swapped_word",
+   "say": [
+    "in the temple",
+    "in the garden"
+   ]
+  },
+  {
+   "id": "swap-n12",
+   "of": "n12",
+   "kind": "swapped_word",
+   "say": [
+    "his forge",
+    "his table"
+   ]
+  },
+  {
+   "id": "swap2-n05",
+   "of": "n05",
+   "kind": "swapped_word",
+   "say": [
+    "the first fire",
+    "the last fire"
+   ]
+  },
+  {
+   "id": "swap2-n09",
+   "of": "n09",
+   "kind": "swapped_word",
+   "say": [
+    "poured wine",
+    "poured milk"
+   ]
+  },
+  {
+   "id": "swap-r02",
+   "of": "r02",
+   "kind": "swapped_word",
+   "say": [
+    "кусочек сыру",
+    "кусочек мяса"
+   ],
+   "voices": [
+    "RU1",
+    "RU2"
+   ]
+  },
+  {
+   "id": "swap-p01",
+   "of": "p01",
+   "kind": "swapped_word",
+   "say": [
+    "un fromage",
+    "un gâteau"
+   ],
+   "voices": [
+    "FR1",
+    "FR2"
+   ]
+  }
+ ],
+ "seed": 11,
+ "names": [
+  "Zarathustra",
+  "Lucifer",
+  "Golgotha",
+  "Persephone",
+  "Prometheus",
+  "Tiresias",
+  "Mephistopheles",
+  "Beelzebub",
+  "Ganymede",
+  "Clytemnestra",
+  "Ormazd",
+  "Hephaestus",
+  "Zeus",
+  "Troy"
+ ],
+ "names_note": "The book's names (what folivox.text.names.candidates would list for a book that uses them): a name that only starts a sentence in this set still counts."
+}

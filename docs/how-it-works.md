@@ -19,7 +19,9 @@
    recognised words are aligned with the text and a content word swapped, dropped or added fails the take, while
    function words and words that sound alike ("north wind" / "northwind") are let through. The high level also
    requires every must-hear word (the book's names, [Words to check](pronunciation.md#words-to-check) entries,
-   words capitalised in mid-sentence) to be heard as its spelling or its respelling.
+   words capitalised in mid-sentence) to be heard as its spelling or its respelling. At every level a Words to
+   check entry counts as read right when Whisper writes its spelling or its respelling, and a fragment under 40
+   characters (a title) is not judged on its speaking rate.
 5. **Assemble** — fragments are joined with structural pauses (sentence < paragraph < heading <
    chapter), loudness-normalised (EBU R128, −18 LUFS) and encoded to AAC in an `.m4b` with chapters.
 
