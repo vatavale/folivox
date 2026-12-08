@@ -193,7 +193,10 @@ class FishEngine(TTSEngine):
         if server is None:
             raise FishError("The native engine is not installed: run  folivox runtime install  "
                             f"(or folivox engines install {self.build.id})")
-        backend = native_setup.server_backend()
+        try:
+            backend = native_setup.server_backend()
+        except native_setup.NativeError as e:
+            raise FishError(str(e)) from e
         self.device = f"native:{backend}"
         gguf = builds.weights_dir(self.build) / self.build.files[0]["path"]
         t0 = time.time()

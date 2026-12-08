@@ -1514,6 +1514,9 @@ def _root(ctx: typer.Context,
 
 
 def main():
+    from folivox.tts import native_setup
+
+    native_setup.forbid_core_files()  # first, before any thread: the audio.cpp servers and render children inherit it
     # `folivox book.fb2 ...` is shorthand for `folivox render book.fb2 ...`
     args = sys.argv[1:]
     if args and args[0] not in COMMANDS and not args[0].startswith("-"):

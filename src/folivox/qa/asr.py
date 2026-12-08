@@ -20,10 +20,24 @@ from folivox.providers import Registry
 
 MLX_MODEL = "mlx-community/whisper-large-v3-turbo"
 FW_MODEL = "large-v3-turbo"
+# faster-whisper's weights on a CUDA card: int8 weights with float16 compute by default, plain float16 on request. On
+# 78 takes (Drama 3, Fish S2, CosyVoice 3) in two runs both gave the same verdict and the same score on every take, at
+# the same speed, and int8_float16 held 1,451 MiB of the card against 2,411.
+WHISPER_COMPUTE_ENV = "FOLIVOX_WHISPER_COMPUTE"
+WHISPER_CUDA_COMPUTE = ("int8_float16", "float16")
 
 
 class ASRUnavailable(RuntimeError):
     pass
+
+
+def whisper_cuda_compute() -> str:
+    """faster-whisper's compute type on a CUDA card: ``FOLIVOX_WHISPER_COMPUTE`` (int8_float16 or float16), unset
+    int8_float16. The CPU always uses int8."""
+    raw = os.environ.get(WHISPER_COMPUTE_ENV, "").strip().lower() or WHISPER_CUDA_COMPUTE[0]
+    if raw not in WHISPER_CUDA_COMPUTE:
+        raise ValueError(f"{WHISPER_COMPUTE_ENV} must be one of {', '.join(WHISPER_CUDA_COMPUTE)} (got {raw!r})")
+    return raw
 
 
 def _resample(audio: np.ndarray, sr: int, target: int = 16000) -> np.ndarray:
@@ -117,9 +131,12 @@ def _fw_repo(model: str) -> str | None:
 class FasterWhisper(ASR):
     name = "faster-whisper"
 
-    def __init__(self, language: str = "ru", model: str | None = None, device: str | None = None):
+    def __init__(self, language: str = "ru", model: str | None = None, device: str | None = None,
+                 compute_type: str | None = None):
         super().__init__(language)
         from folivox import gpu
+
+        self.compute_type = compute_type or whisper_cuda_compute()  # on CUDA; checked before anything loads
 
         # before ctranslate2 is imported, even for the CPU: on Windows it ships a bare cudnn64_9.dll of another
         # version, and once that is loaded torch's own cuDNN sub-libraries fail (cudnnGetLibConfig, error 127)
@@ -140,8 +157,8 @@ class FasterWhisper(ASR):
         from folivox.tts.weights import watch_repo, with_retries
 
         with watch_repo("Speech recognition model", _fw_repo(self.model)):
-            self._fw = with_retries(lambda: WhisperModel(self.model, device=device,
-                                                         compute_type="float16" if device == "cuda" else "int8"),
+            compute = self.compute_type if device == "cuda" else "int8"
+            self._fw = with_retries(lambda: WhisperModel(self.model, device=device, compute_type=compute),
                                     f"the speech-recognition model {self.model}")
 
     def transcribe(self, audio, sample_rate, prompt=None, language=None):

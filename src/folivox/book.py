@@ -166,13 +166,38 @@ def _flatten_blocks(sec: Section) -> list[Block]:
 
 _WS = re.compile(r"[ \t\r\f\v\u00a0\u2000-\u200a\u202f\u205f\u3000]+")
 _INVISIBLE = re.compile(r"[\u00ad\u200b-\u200d\u2060\ufeff]")
+# Google Docs wraps every styled run in U+200B, so "two\u200b\u200bwords" is a run boundary where a space stood.
+# Two or more U+200B between a word character (or closing punctuation: ",\u200b\u200bwho") and the next word
+# (or an opening quote / bracket) are that space; a single one, or one after a hyphen, is only dropped.
+# Scripts written without spaces never get one inserted.
+_ZWSP_GAP = re.compile(r"([\w,.;:!?…)\]»”’\"'])\u200b{2,}(?=[\w“‘«„(\[])")
+_NO_SPACE = re.compile(
+    "[\u0e00-\u0eff\u1000-\u109f\u1780-\u17ff\u2e80-\u9fff\uf900-\ufaff\uff00-\uffef\U00020000-\U0002fa1f]")
+
+
+def _zwsp_gap(m: re.Match) -> str:
+    before, after = m.group(1), m.string[m.end()]
+    return before if _NO_SPACE.match(before) or _NO_SPACE.match(after) else before + " "
 
 
 def clean_text(s: str) -> str:
-    """Collapse whitespace, drop soft hyphens / zero-width chars. Keeps "\\n" (poem lines)."""
+    """Collapse whitespace, drop soft hyphens / zero-width chars. Keeps "\\n" (poem lines).
+
+    A run of two or more U+200B between word characters becomes a space (a styled-run boundary).
+    """
+    s = _ZWSP_GAP.sub(_zwsp_gap, s)
     s = _INVISIBLE.sub("", s)
     lines = [_WS.sub(" ", ln).strip() for ln in s.split("\n")]
     return "\n".join(ln for ln in lines if ln)
+
+
+_PRINT_TITLE = re.compile(r"\s+[-\u2010-\u2015\u2212]\s+"
+                          r"(?:Google (?:Docs|Sheets|Slides)|(?:Документы|Таблицы|Презентации) Google)\s*$")
+
+
+def clean_title(s: str) -> str:
+    """Drop the " - Google Docs" (or Sheets / Slides) Chrome adds to the title of a page printed to PDF."""
+    return _PRINT_TITLE.sub("", s.strip())
 
 
 def one_line(s: str) -> str:

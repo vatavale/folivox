@@ -3,7 +3,9 @@
 import hashlib
 import io
 import json
+import os
 import shutil
+import subprocess
 import sys
 import tarfile
 import types
@@ -25,7 +27,7 @@ FAKE = Path(__file__).with_name("native_fakes.py")
 
 @pytest.fixture(autouse=True)
 def private(tmp_path, monkeypatch):
-    for k in ("FOLIVOX_RUNTIME", ns.SERVER_ENV, ns.MODEL_ENV):
+    for k in ("FOLIVOX_RUNTIME", ns.SERVER_ENV, ns.MODEL_ENV, ns.BACKEND_ENV):
         monkeypatch.delenv(k, raising=False)
     monkeypatch.setenv("FOLIVOX_CONFIG", str(tmp_path / "config.toml"))
     monkeypatch.setenv(ns.DIR_ENV, str(tmp_path / "native"))
@@ -167,6 +169,7 @@ def test_plan_lists_only_what_is_missing(tmp_path, monkeypatch):
     with pytest.raises(ns.NativeError):
         ns.plan("fp8")
     monkeypatch.setenv(ns.SERVER_ENV, str(FAKE))
+    monkeypatch.setenv("FOLIVOX_NATIVE_BACKEND", "cpu")  # the fakes are a CPU server
     monkeypatch.setenv(ns.MODEL_ENV, str(FAKE))  # a build and a model of your own
     assert ns.plan("q8_0").lines == []
 
@@ -222,6 +225,7 @@ def fake_engine(tmp_path, monkeypatch):
     srv.write_bytes(b"x")
     model.write_bytes(b"x")
     monkeypatch.setenv(ns.SERVER_ENV, str(srv))
+    monkeypatch.setenv("FOLIVOX_NATIVE_BACKEND", "cpu")  # the fakes are a CPU server
     monkeypatch.setenv(ns.MODEL_ENV, str(model))
     monkeypatch.setattr(native, "server_command", lambda server: [sys.executable, str(FAKE)])
     monkeypatch.setattr(native.Server, "log_tail", staticmethod(lambda n=600: ""))
@@ -307,6 +311,87 @@ def test_stuck_server_is_killed(fake_engine, monkeypatch):
         assert not eng._server.alive()
     finally:
         eng.close()
+
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIX signals")
+def test_a_busy_server_is_stopped_without_sigterm(fake_engine, tmp_path, monkeypatch):
+    """On SIGTERM audio.cpp frees its model while a request thread still uses it, and that thread aborts: a server
+    stopped in the middle of a request (here a stuck one) gets SIGKILL, which it never sees."""
+    import signal
+
+    from folivox.tts.base import SynthTimeout
+
+    voice, _ = fake_engine
+    mark = tmp_path / "got-sigterm"
+    monkeypatch.setenv("FAKE_MODE", "hang")
+    monkeypatch.setenv("FAKE_TERM_MARK", str(mark))
+    monkeypatch.setattr(native, "synth_timeout", lambda chars: 1.0)
+    eng = native.NativeCosyVoiceEngine()
+    proc = eng._server.proc
+    try:
+        with pytest.raises(SynthTimeout):
+            eng.synthesize("Зависнет.", voice)
+        assert proc.returncode == -signal.SIGKILL
+        assert not mark.exists()
+    finally:
+        eng.close()
+
+
+_CORE_PROBE = """
+import json, resource, sys
+from pathlib import Path
+
+soft, hard = resource.getrlimit(resource.RLIMIT_CORE)
+resource.setrlimit(resource.RLIMIT_CORE, (hard, hard))  # as in the container: unlimited
+from folivox import cli
+from folivox.tts import native
+
+out = {}
+
+def command():  # stands in for the command typer would run, after main's start-up
+    out["self"] = list(resource.getrlimit(resource.RLIMIT_CORE))
+    if "--server" in sys.argv:  # an option: main reads a bare first word as a book to render
+        native.server_command = lambda server: [sys.executable, FAKE]
+        s = native.Server(native.Spec(Path(SERVER), Path(MODEL), "cpu"))
+        s.start()
+        try:
+            limits = Path(f"/proc/{s.proc.pid}/limits").read_text().splitlines()
+            out["server"] = next(x for x in limits if x.startswith("Max core file size")).split()[4:6]
+        finally:
+            s.stop()
+
+cli.app = command
+cli.main()
+print(json.dumps(out))
+"""
+
+
+def _core_probe(tmp_path, *args):
+    import resource
+
+    if resource.getrlimit(resource.RLIMIT_CORE)[1] == 0:
+        pytest.skip("this shell allows no core file at all, so a limit of 0 cannot be told apart")
+    srv, model = tmp_path / "audiocpp_server", tmp_path / "m.gguf"
+    srv.write_bytes(b"x")
+    model.write_bytes(b"x")
+    code = f"FAKE, SERVER, MODEL = {str(FAKE)!r}, {str(srv)!r}, {str(model)!r}\n" + _CORE_PROBE
+    env = {**os.environ, ns.DIR_ENV: str(tmp_path / "native")}
+    r = subprocess.run([sys.executable, "-c", code, *args], capture_output=True, text=True, timeout=120, env=env)
+    assert r.returncode == 0, r.stderr
+    return json.loads(r.stdout.strip().splitlines()[-1])
+
+
+@pytest.mark.skipif(os.name == "nt", reason="RLIMIT_CORE is POSIX")
+def test_the_cli_forbids_core_files_before_any_command(tmp_path):
+    """A crashed server with a model loaded dumped 1.6 to 12.8 GB next to the engine. folivox's start-up sets its
+    own core limit to 0, soft and hard, before the command runs, whatever it inherited (unlimited in the container)."""
+    assert _core_probe(tmp_path)["self"] == [0, 0]
+
+
+@pytest.mark.skipif(not sys.platform.startswith("linux"), reason="reads /proc/<pid>/limits")
+def test_a_server_started_by_folivox_writes_no_core_file(tmp_path):
+    """The audio.cpp server (here the fake, a real child process) inherits the limit: its own reads 0."""
+    assert _core_probe(tmp_path, "--server")["server"] == ["0", "0"]
 
 
 def test_engine_without_install_says_what_to_do():
@@ -579,7 +664,7 @@ def test_require_gpu_explains_a_vulkan_without_gpu(tmp_path):
     with pytest.raises(ns.NativeError, match="no vulkan driver for any GPU"):
         ns.require_gpu(tmp_path / "srv", "vulkan", lister=lister, seen=lambda: None)
     with pytest.raises(ns.NativeError, match="RTX 3070.*no vulkan driver for it"):
-        ns.require_gpu(tmp_path / "srv", "vulkan", lister=lister, seen=lambda: "NVIDIA RTX 3070 (seen by nvidia-smi)")
+        ns.require_gpu(tmp_path / "srv", "vulkan", lister=lister, seen=lambda: "NVIDIA RTX 3070 (seen by NVML)")
     ns.require_gpu(tmp_path / "srv", "cuda", lister=lister)  # other backends are not checked
     ns.require_gpu(tmp_path / "srv", "vulkan", lister=lambda s, b: None)  # unknown output: do not block
     ok = lambda server, be: ns.list_devices(server, be, run=_fake_run(_VULKAN_LIST))  # noqa: E731
@@ -615,162 +700,69 @@ def test_gpu_watch_reports_the_peak_above_the_start():
     assert bench.GpuWatch(read=lambda: None).finish() is None
 
 
-def fake_nvidia_smi(monkeypatch, used_mb=1000):
-    """nvidia-smi as the bench calls it; returns the list of the calls made."""
-    import subprocess
-
-    from folivox import bench
-
-    calls = []
-
-    def run(cmd, **kw):
-        calls.append(cmd)
-        return subprocess.CompletedProcess(cmd, 0, f"{used_mb}\n", "")
-
-    monkeypatch.setattr(bench.subprocess, "run", run)
-    return calls
-
-
-def test_gpu_watch_samples_through_nvml_in_process_not_nvidia_smi(monkeypatch):
-    """#33: the sampler ran nvidia-smi every 0.5 s, a new process (and, under WSL2, a new NVML client) per sample.
-    It now opens NVML once in its own process, reads it at every sample, and closes it at the end."""
-    import sys
-    import time
-    import types
-
-    from folivox import bench
-
-    smi = fake_nvidia_smi(monkeypatch)
-    seq = iter([1000, 1000, 3048, 2500])
-    calls = []
-    fake = types.SimpleNamespace(
-        nvmlInit=lambda: calls.append("init"),
-        nvmlShutdown=lambda: calls.append("shutdown"),
-        nvmlDeviceGetCount=lambda: 1,
-        nvmlDeviceGetHandleByIndex=lambda i: f"card{i}",
-        nvmlDeviceGetMemoryInfo=lambda h: types.SimpleNamespace(used=next(seq, 2000) * 2**20))
-    monkeypatch.setitem(sys.modules, "pynvml", fake)
-    w = bench.GpuWatch(every=0.01)
-    w.start()
-    time.sleep(0.2)
-    assert abs(w.finish() - 2.0) < 1e-6  # 3048 - 1000 MiB
-    assert smi == []
-    assert calls == ["init", "shutdown"] and w.source == "NVML"
-
-
-def test_gpu_watch_reads_the_driver_library_without_pynvml(monkeypatch):
-    """Without nvidia-ml-py the driver's own NVML library is called through ctypes; every card is counted."""
-    import sys
+def test_gpu_watch_samples_through_nvml_in_process_not_nvidia_smi(fake_nvml):
+    """#33: the sampler ran nvidia-smi every 0.5 s, a new process (and, under WSL2, a new NVML client) per sample. It
+    reads this process's NVML session, which stays open: one init, no shutdown, every card counted in each sample."""
     import time
 
     from folivox import bench
 
-    smi = fake_nvidia_smi(monkeypatch)
-    used = {100: iter([500, 500, 900]), 101: iter([500, 2548, 600])}
-    calls = []
+    used = {0: iter([500, 500, 900]), 1: iter([500, 2548, 600])}
+    fake_nvml.cards = [("card A", 12288, 0), ("card B", 12288, 0)]
+    real = fake_nvml.nvmlDeviceGetMemoryInfo_v2
 
-    class Lib:
-        def nvmlInit_v2(self):
-            calls.append("init")
-            return 0
+    def memory(h, m):
+        real(h, m)
+        m._obj.used = next(used[h.value - 1], 500) * 2**20
+        return 0
 
-        def nvmlShutdown(self):
-            calls.append("shutdown")
-            return 0
-
-        def nvmlDeviceGetCount_v2(self, count):
-            count._obj.value = 2
-            return 0
-
-        def nvmlDeviceGetHandleByIndex_v2(self, index, handle):
-            handle._obj.value = 100 + index.value
-            return 0
-
-        def nvmlDeviceGetMemoryInfo(self, handle, mem):
-            mem._obj.used = next(used[handle.value], 500) * 2**20
-            return 0
-
-    monkeypatch.setitem(sys.modules, "pynvml", None)  # not installed: the import fails
-    monkeypatch.setattr(bench, "_nvml_library", lambda: Lib())
+    fake_nvml.nvmlDeviceGetMemoryInfo_v2 = memory
     w = bench.GpuWatch(every=0.01)
     w.start()
     time.sleep(0.2)
-    assert abs(w.finish() - 2.0) < 1e-6  # (500 + 2548) - (500 + 500) MiB: both cards in each sample
-    assert smi == [] and calls == ["init", "shutdown"]
+    assert abs(w.finish() - 2.0) < 1e-6  # (500 + 2548) - (500 + 500) MiB
+    assert fake_nvml.calls == ["init"] and w.source == "NVML"
+    bench.GpuWatch(every=10).finish()
+    assert fake_nvml.calls == ["init"]  # a second watch reuses the session
 
 
-def test_gpu_watch_counts_used_memory_as_nvidia_smi_does(monkeypatch):
+def test_gpu_watch_counts_used_memory_as_nvidia_smi_does(monkeypatch, fake_nvml):
     """Read on an idle RTX 3080 Ti: NVML's first memory call counts the driver's reserved memory as used (566 MiB),
     where nvidia-smi said 363. nvidia-smi reads the version 2 call, which reports the reserved memory apart."""
     import ctypes
-    import sys
-    import types
 
-    from folivox import bench
+    from folivox import bench, nvml
 
-    fake_nvidia_smi(monkeypatch)
-    monkeypatch.setitem(sys.modules, "pynvml", None)
+    def v2(h, mem):
+        if mem._obj.version != ctypes.sizeof(mem._obj) | 2 << 24:
+            return 25  # NVML_ERROR_ARGUMENT_VERSION_MISMATCH
+        mem._obj.reserved, mem._obj.used = 203 * 2**20, 363 * 2**20
+        return 0
 
-    class OldDriver:
-        def nvmlInit_v2(self):
-            return 0
+    def v1(h, mem):
+        mem._obj.used = 566 * 2**20
+        return 0
 
-        def nvmlShutdown(self):
-            return 0
-
-        def nvmlDeviceGetCount_v2(self, count):
-            count._obj.value = 1
-            return 0
-
-        def nvmlDeviceGetHandleByIndex_v2(self, index, handle):
-            handle._obj.value = 100
-            return 0
-
-        def nvmlDeviceGetMemoryInfo(self, handle, mem):
-            mem._obj.used = 566 * 2**20
-            return 0
-
-    class Driver(OldDriver):
-        def nvmlDeviceGetMemoryInfo_v2(self, handle, mem):
-            if mem._obj.version != ctypes.sizeof(mem._obj) | 2 << 24:
-                return 25  # NVML_ERROR_ARGUMENT_VERSION_MISMATCH
-            mem._obj.reserved, mem._obj.used = 203 * 2**20, 363 * 2**20
-            return 0
-
-    for lib, used in ((Driver(), 363), (OldDriver(), 566)):  # a driver without the call: the first one, as before
-        monkeypatch.setattr(bench, "_nvml_library", lambda lib=lib: lib)
-        w = bench.GpuWatch(every=10)
-        assert w.base == used and w.source == "NVML"
-        w.finish()
-
-    v2 = object()
-    fake = types.SimpleNamespace(
-        nvmlInit=lambda: None, nvmlShutdown=lambda: None, nvmlDeviceGetCount=lambda: 1,
-        nvmlDeviceGetHandleByIndex=lambda i: "card0", nvmlMemory_v2=v2,
-        nvmlDeviceGetMemoryInfo=lambda h, version=None: types.SimpleNamespace(
-            used=(363 if version is v2 else 566) * 2**20))
-    monkeypatch.setitem(sys.modules, "pynvml", fake)
-    w = bench.GpuWatch(every=10)
-    assert w.base == 363
-    w.finish()
+    fake_nvml.nvmlDeviceGetMemoryInfo_v2, fake_nvml.nvmlDeviceGetMemoryInfo = v2, v1
+    assert bench.GpuWatch(every=10).base == 363
+    del fake_nvml.nvmlDeviceGetMemoryInfo_v2  # a driver before 510 has only the first call
+    monkeypatch.setattr(type(fake_nvml), "nvmlDeviceGetMemoryInfo_v2", None)
+    monkeypatch.setattr(nvml, "_opened", [])
+    assert bench.GpuWatch(every=10).base == 566
 
 
-def test_gpu_watch_without_nvml_reads_nvidia_smi_at_the_start_and_end_only(monkeypatch):
-    import sys
+def test_gpu_watch_without_nvml_measures_nothing_and_starts_nothing():
     import time
 
     from folivox import bench
 
-    smi = fake_nvidia_smi(monkeypatch, used_mb=1500)
-    monkeypatch.setitem(sys.modules, "pynvml", None)
-    monkeypatch.setattr(bench, "_nvml_library", lambda: None)
     w = bench.GpuWatch(every=0.01)
     w.start()
-    time.sleep(0.2)
-    assert w.finish() == 0 and len(smi) == 2 and w.source == "nvidia-smi"
+    time.sleep(0.05)
+    assert w.finish() is None and w.source == "NVML"
     row = {"device": "native", "actual": "native:cuda", "rtf": 0.5, "chars_per_s": 20.0, "load_s": 9,
-           "warmup_s": 3, "gpu_card_peak_gb": 3.2, "gpu_card_source": w.source}
-    assert "+3.2 GB at the end (whole card, from nvidia-smi" in bench.report_text([row], "cosyvoice3", "en")
+           "warmup_s": 3, "gpu_card_peak_gb": 3.2, "gpu_card_source": "NVML"}
+    assert "+3.2 GB at peak (whole card, from NVML)" in bench.report_text([row], "cosyvoice3", "en")
 
 
 def test_bench_header_names_the_nvidia_card_without_pytorch(monkeypatch):
@@ -804,6 +796,23 @@ def test_drama3_cpu_expert_layers(model_gb, gpu_gb, expect):
     assert ns.drama3_cpu_expert_layers(model_gb, gpu_gb) == expect
 
 
+def test_drama3_layers_leave_room_for_the_quality_check(tmp_path, monkeypatch):
+    """2026-12-01, RTX 3080 Ti (12,288 MiB), Q3 build: Folivox kept 25 expert layers on the CPU and forgot the Whisper
+    model the render's QA holds on the same card; the card spilled into the host's shared memory and a pass of three
+    fragments took 202 s against 101 s at 30 layers. Whisper's measured peak (2,348 MiB) now counts, and a card under
+    8 GB keeps Whisper on the CPU."""
+    monkeypatch.delenv("FOLIVOX_DRAMA3_CPU_EXPERT_LAYERS", raising=False)
+    q3 = 20_325_204_480  # drama-3-backbone-8bit-experts-Q3_K_S.gguf, bytes
+    assert ns.drama3_residents_gb(12.0) == pytest.approx(2348 / 1024)
+    assert ns.drama3_cpu_expert_layers(q3 / 2**30, 12.0, ns.drama3_residents_gb(12.0)) == 31
+    assert ns.drama3_residents_gb(6.0) == 0 and ns.drama3_residents_gb(None) == 0
+    gguf = tmp_path / "d.gguf"
+    with gguf.open("wb") as f:
+        f.truncate(q3)  # sparse: only its size is read
+    monkeypatch.setattr(ns, "nvidia_memory_gb", lambda index=None: 12.0)
+    assert ns.drama3_options(gguf, "cuda", 0) == (("fish_drama3.cpu_expert_layers", 31),)
+
+
 def test_drama3_options_follow_setting(tmp_path, monkeypatch):
     monkeypatch.delenv("FOLIVOX_DRAMA3_CPU_EXPERT_LAYERS", raising=False)
     gguf = tmp_path / "d.gguf"
@@ -833,3 +842,51 @@ def test_runtime_advice_needs_a_pytorch_baseline():
     # linux-x64 has a native-only measurement (no PyTorch run to compare with): no advice, and no crash
     assert runtime.advice("linux-x64")["level"] == "unmeasured"
     assert runtime.advice("darwin-arm64")["level"] in ("try", "unmeasured")
+
+
+# ---- the backend of a named server (FOLIVOX_NATIVE_SERVER: your own build) ------------------------------------------
+
+
+def test_a_named_server_without_its_backend_is_refused_never_run_on_the_cpu(tmp_path, monkeypatch):
+    # your own server named, no install record: the backend was then read from that missing record as "cpu" and every
+    # render ran on the CPU
+    monkeypatch.setenv(ns.SERVER_ENV, str(FAKE))
+    monkeypatch.delenv("FOLIVOX_NATIVE_BACKEND", raising=False)
+    monkeypatch.setattr(ns, "installed_binary", lambda backend="auto": None)
+    with pytest.raises(ns.NativeError, match="FOLIVOX_NATIVE_BACKEND"):
+        ns.server_backend()  # was "cpu"
+    monkeypatch.setenv("FOLIVOX_NATIVE_BACKEND", "gpu")
+    with pytest.raises(ns.NativeError, match="got 'gpu'"):
+        ns.server_backend()
+
+
+def test_a_named_server_runs_on_the_backend_its_variable_says(monkeypatch):
+    monkeypatch.setenv(ns.SERVER_ENV, str(FAKE))
+    monkeypatch.setenv(ns.BACKEND_ENV, "CUDA")
+    monkeypatch.setattr(ns, "installed_binary", lambda backend="auto": (_ for _ in ()).throw(AssertionError("read")))
+    assert ns.server_backend() == "cuda"
+    assert ns.server_backend("vulkan") == "vulkan"  # an explicit choice still wins
+
+
+def test_without_a_named_server_the_installed_build_still_says_the_backend(monkeypatch):
+    monkeypatch.delenv(ns.SERVER_ENV, raising=False)
+    monkeypatch.delenv(ns.BACKEND_ENV, raising=False)
+    build = ns.candidates("linux-x64")[0]
+    monkeypatch.setattr(ns, "installed_binary", lambda backend="auto": (build, FAKE))
+    assert ns.env_backend() is None
+    assert ns.server_backend() == build.backend
+
+
+def test_the_studio_health_check_fails_while_the_named_server_has_no_backend(tmp_path, monkeypatch, capsys):
+    pytest.importorskip("starlette")
+    from starlette.testclient import TestClient
+
+    from folivox.ui.app import create_app
+
+    monkeypatch.setenv(ns.SERVER_ENV, str(FAKE))
+    monkeypatch.delenv(ns.BACKEND_ENV, raising=False)
+    c = TestClient(create_app(data_dir=tmp_path))
+    assert c.get("/healthz").status_code == 503
+    assert "FOLIVOX_NATIVE_BACKEND" in capsys.readouterr().err  # said once, at startup
+    monkeypatch.setenv(ns.BACKEND_ENV, "cuda")
+    assert TestClient(create_app(data_dir=tmp_path / "b")).get("/healthz").json() == {"ok": True}

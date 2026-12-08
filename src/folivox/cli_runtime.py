@@ -27,8 +27,8 @@ def describe() -> list[str]:
         if st.binary.note:
             out.append(f"needs: {st.binary.note}")
     else:
-        out.append("no prebuilt engine for this computer (own build: set FOLIVOX_NATIVE_SERVER and "
-                   "FOLIVOX_NATIVE_MODEL)")
+        out.append("no prebuilt engine for this computer (own build: set FOLIVOX_NATIVE_SERVER, "
+                   "FOLIVOX_NATIVE_BACKEND and FOLIVOX_NATIVE_MODEL)")
     out.append(f"engine installed: {st.server if st.server else 'no'}")
     out += device_lines(st)
     if os.environ.get(ns.MODEL_ENV):
@@ -156,7 +156,8 @@ def runtime_build_help(
                   "(replace MODELS with cosyvoice3, fish_audio or fish_drama3):", highlight=False)
     for line in lines:
         console.print(f"  {line}" if line else "", markup=False, highlight=False)
-    console.print("\nAfter building: set FOLIVOX_NATIVE_SERVER to the audiocpp_server file and FOLIVOX_NATIVE_MODEL to "
+    console.print("\nAfter building: set FOLIVOX_NATIVE_SERVER to the audiocpp_server file, FOLIVOX_NATIVE_BACKEND "
+                  "to its backend (cuda, vulkan, metal or cpu) and FOLIVOX_NATIVE_MODEL to "
                   "a GGUF if you use your own model. On Apple Silicon `folivox runtime build drama3` does it for "
                   "Drama 3.", markup=False)
 

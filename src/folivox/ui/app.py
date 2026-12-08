@@ -7,10 +7,12 @@ import hashlib
 import hmac
 import ipaddress
 import json
+import logging
 import os
 import re
 import secrets
 import shutil
+import sys
 import time
 import urllib.parse
 import uuid
@@ -125,6 +127,20 @@ def _registries():
     return {r.kind: r for r in (ENGINES, ASR_PROVIDERS, GENERATORS, LLMS)}
 
 
+def _native_problem() -> str:
+    """Why the native engine cannot start, said once at startup (the log) and by /healthz (503): a named audio.cpp
+    server whose backend is unset or unknown. Never a silent CPU fallback."""
+    from folivox.tts import native_setup
+
+    try:
+        native_setup.env_backend()
+    except native_setup.NativeError as e:
+        logging.getLogger("folivox.ui").error("%s", e)
+        print(f"folivox: {e}", file=sys.stderr, flush=True)
+        return str(e)
+    return ""
+
+
 def create_app(token: str | None = None, port: int | None = None, data_dir: Path | None = None,
                render=None, services: dict | None = None, network: bool = False,
                allowed_hosts: set[str] | None = None, open_access: bool = False,
@@ -142,6 +158,7 @@ def create_app(token: str | None = None, port: int | None = None, data_dir: Path
     if network and not token and not open_access:
         raise ValueError("network mode needs an access token")
     nets = allowed_nets or [ipaddress.ip_network(n) for n in PRIVATE_NETS]
+    native_problem = _native_problem()
     state = State(data_dir or Path(user_data_dir("folivox", appauthor=False)) / "ui", render)
     fish_install = fish_routes.Install()
     native_install = fish_routes.Install()
@@ -201,7 +218,10 @@ def create_app(token: str | None = None, port: int | None = None, data_dir: Path
         return start_session(request)
 
     async def health(request: Request):
-        """For container health checks: no token, and nothing but "the server answers"."""
+        """For container health checks: no token, and nothing but "the server answers", or that it cannot render
+        (a named audio.cpp server without its backend, :func:`native_setup.env_backend`)."""
+        if native_problem:
+            return JSONResponse({"ok": False}, status_code=503)
         return JSONResponse({"ok": True})
 
     async def index(request: Request):

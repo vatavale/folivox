@@ -2,14 +2,16 @@
 
 Serves ``/health``, ``/v1/models`` and ``/v1/audio/speech`` (a sine tone, 0.05 s per character). Behaviour through
 environment variables: FAKE_LOG (file that gets one JSON line per request), FAKE_MODE = ok | crash_once | hang | error,
-FAKE_MARK (a file that remembers that the crash already happened), FAKE_CONFIG_LOG (file that gets the server's
-config, one JSON line per start).
+FAKE_MARK (a file that remembers that the crash already happened), FAKE_TERM_MARK (a file written when the server
+gets SIGTERM, which audio.cpp handles as a graceful stop), FAKE_CONFIG_LOG (file that gets the server's config, one JSON
+line per start).
 """
 
 import io
 import json
 import math
 import os
+import signal
 import struct
 import sys
 import wave
@@ -63,6 +65,11 @@ class H(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
+    if os.environ.get("FAKE_TERM_MARK"):
+        def on_term(*_):
+            open(os.environ["FAKE_TERM_MARK"], "w").close()
+            os._exit(0)
+        signal.signal(signal.SIGTERM, on_term)
     cfg = json.load(open(sys.argv[sys.argv.index("--config") + 1], encoding="utf-8"))
     if os.environ.get("FAKE_CONFIG_LOG"):  # what the server was started with
         with open(os.environ["FAKE_CONFIG_LOG"], "a", encoding="utf-8") as f:
