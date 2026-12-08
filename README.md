@@ -9,7 +9,7 @@ on your own computer.
 
 FB2 · EPUB · DOCX · PDF · TXT &nbsp;→&nbsp; `.m4b` / `.mp3` with chapters, cover and metadata
 
-![Python 3.10–3.12](https://img.shields.io/badge/python-3.10%E2%80%933.12-blue)
+![Python 3.10–3.14](https://img.shields.io/badge/python-3.10%E2%80%933.14-blue)
 ![License Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-green)
 ![Platforms](https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-lightgrey)
 ![Status early development](https://img.shields.io/badge/status-early%20development-orange)
@@ -253,7 +253,8 @@ machines (`--devices cpu,cuda` picks devices; CUDA is tried even if `auto` would
 
 ## FAQ
 
-**What hardware do I need?** Python 3.10–3.12, ffmpeg and about 7.6 GB for the models. A Mac with Apple
+**What hardware do I need?** Python 3.10–3.14 (the installers pick 3.10–3.12; an Intel Mac needs 3.12 or older,
+as PyTorch for it stops there, and 3.14 on a Mac needs macOS 14), ffmpeg and about 7.6 GB for the models. A Mac with Apple
 Silicon, or Windows/Linux with an NVIDIA GPU or just a CPU. The CPU works but is slower. `folivox setup` and
 `folivox doctor` look at your machine and tell you what to expect. (AMD and Intel graphics cards: an experimental
 route exists, see [docs/native-runtime.md](docs/native-runtime.md).)

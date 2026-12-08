@@ -19,18 +19,15 @@ def test_partial_blanken_is_not_complete(tmp_path):
 
 def test_downloaded_survives_vanishing_file(tmp_path, monkeypatch):
     (tmp_path / "llm.pt").write_bytes(b"abc")
-    real = Path.stat
+    real = Path.is_file
 
-    def flaky(self, *a, **k):
-        if self.name == "llm.pt" and flaky.armed:
-            flaky.armed = False
-            return real(self, *a, **k)  # is_file
+    def vanishing(self, *a, **k):  # the walk sees the file, which is gone before its size is read
+        found = real(self, *a, **k)
         if self.name == "llm.pt":
-            raise FileNotFoundError(self)
-        return real(self, *a, **k)
+            self.unlink()
+        return found
 
-    flaky.armed = True
-    monkeypatch.setattr(Path, "stat", flaky)
+    monkeypatch.setattr(Path, "is_file", vanishing)
     assert weights._downloaded(tmp_path, ["llm.pt"]) == 0
 
 
