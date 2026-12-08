@@ -40,7 +40,19 @@ longer explanations (`voices`, `providers`, `config`, `languages`, `resuming`, `
 | Book details | `--title` `--author` `--narrator` `--series` `--series-number` `--year` `--description` | from the book | what the player shows; the series is written as the Grouping tag |
 | | `--cover` | the book's own | an image (JPEG, PNG, WebP) to embed instead, or `none`; shrunk to 1600 px |
 | | `--work-dir` | `<output>.folivox/` | cache and journal; delete it when done |
+| | `--chapter-outbox` | `FOLIVOX_CHAPTER_OUTBOX`, or `[output] chapter_outbox` in config.toml | write each chapter to `<folder>/<book>/NNN - <title>.m4a` as soon as it is rendered, with a `book.json` listing them (below) |
 | | `--verbose` | | print every fragment |
+
+## Chapters as they finish
+
+With a chapter outbox (`--chapter-outbox DIR`, `FOLIVOX_CHAPTER_OUTBOX`, or `chapter_outbox` under `[output]` in
+config.toml, in that order), a render writes each chapter as soon as its last fragment has passed the quality check,
+as `DIR/<book>/001 - <chapter title>.m4a` (AAC, tagged like the book), and rewrites `book.json` beside it with the
+chapters written so far; `"done": true` once the whole book is. Every file is written under a hidden name and renamed,
+so a program watching the folder (an uploader into a media server, say) never takes half of one, and a long book can be
+listened to while the rest is still rendering. A chapter that cannot be written (ffmpeg fails, the disk is full) is a
+warning, not a failure: the m4b is still made. A chapter rendered again replaces its file and entry; if the new one
+cannot be written, the old file is removed too, so an old recording never passes for the new one. Previews write nothing.
 
 ## Speakers and expression tags
 
