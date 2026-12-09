@@ -67,6 +67,44 @@ def threshold_for(reference: str, base: float, lang: str = "ru") -> float:
     return base
 
 
+TAG_READ_ALOUD = 1.0  # added to a take's score when it says the words of its own tag: always a failed take
+_TAG = re.compile(r"\[([^\[\]\n<>|]{1,80})\]|</?(strong|laughter)>")
+_PHONEME_MARKUP = re.compile(r"(?:[A-Z]{1,2}[0-2]?\s*)+")  # a custom pronunciation's phonemes: [T AH0]
+
+
+def tag_words(text: str, lang: str = "ru") -> set[str]:
+    """The words of the expression tags written into a fragment's model input (``[whisper]``, ``<strong>``), in
+    canonical form; phoneme markup of a custom pronunciation is not a tag. Words under three letters are left out."""
+    words: set[str] = set()
+    for m in _TAG.finditer(text):
+        inside = m.group(1) if m.group(1) is not None else m.group(2)
+        if m.group(1) is not None and _PHONEME_MARKUP.fullmatch(inside.strip()):
+            continue
+        words |= {w for w in canonical(inside, lang).split() if len(w) >= 3}
+    return words
+
+
+def without_tags(text: str) -> str:
+    """A model input as the listener should hear it: expression tags removed (phoneme markup is left alone)."""
+    def drop(m: re.Match) -> str:
+        if m.group(1) is not None and _PHONEME_MARKUP.fullmatch(m.group(1).strip()):
+            return m.group(0)
+        return " "
+
+    return re.sub(r"\s{2,}", " ", _TAG.sub(drop, text)).strip()
+
+
+def tags_read_aloud(text: str, reference: str, hypothesis: str, lang: str = "ru") -> list[str]:
+    """Words the recogniser heard that belong to a tag of ``text`` (the model input) and are not in ``reference``
+    (the text to be heard): the voice read the tag instead of acting on it. Sorted; empty when none."""
+    words = tag_words(text, lang)
+    if not words:
+        return []
+    said = set(canonical(reference, lang).split())
+    heard = canonical(hypothesis, lang).split()
+    return sorted({h for h in heard if h not in said and any(h.startswith(w) for w in words)})
+
+
 def score(reference: str, hypothesis: str, duration: float, lang: str = "ru", level: str = "low",
           must=()) -> float:
     """Lower is better. CER plus a penalty for speaking rate outside the language's plausible range

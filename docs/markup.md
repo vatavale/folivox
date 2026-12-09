@@ -24,8 +24,18 @@ Books without markup are read exactly as before.
 Every fragment is read by one speaker with that speaker's voice; the voice, the speaker and the tags are part
 of the fragment's cache key, so changing one re-renders only what it touches.
 
-Expression tags are written into the text only for the Fish engines (`fish-s2`, `fish-drama3`); other engines
-read the text without them. `--no-expression-tags` turns them off for a render, and the markup can switch them
+Each engine gets a tag in its own spelling, or not at all, so nothing it would read aloud reaches it:
+
+| Engine | Tags written |
+|---|---|
+| Fish S2 Pro (`fish-s2`), Fish Audio online (`fish`) | every tag as written, free-form directions included |
+| Drama 3 (`fish-drama3`) | `[laughs]` for laughing, chuckle, giggle; `[sighs]` for sigh; the tags of the list; free-form ones are dropped |
+| CosyVoice 3 (`cosyvoice3`) | only its own tokens: `[laughter]` for laughing, `[sigh]`, `[breath]`, and emphasis as `<strong>word</strong>` |
+| other online engines | none |
+
+A render names the tags its engine leaves out. An inline tag stays inside its sentence: the fragment is not cut
+at it. A take that reads its tag aloud ("Whisper, Alice was…") fails the check and is taken again.
+`--no-expression-tags` turns them off for a render, and the markup can switch them
 off for the book (`@expression_tags off`). Characters may use different voices with every local engine; a
 cloud engine reads the whole book in one voice.
 

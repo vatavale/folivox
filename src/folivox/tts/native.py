@@ -38,6 +38,7 @@ from folivox.tts.voice import Voice
 IDLE_SECONDS = float(os.environ.get("FOLIVOX_NATIVE_IDLE", "300"))
 LOAD_TIMEOUT = 900.0  # first start: compiles GPU kernels and reads the weights
 WEIGHT_TYPES = {"native": "native", "f32": "F32", "f16": "F16", "bf16": "BF16", "q8_0": "Q8_0"}
+FISH_TEXT_CHUNK = 600  # code points the server may give one Fish S2 generation; Fish fragments are never longer
 
 
 class ServerGone(NativeError):
@@ -202,10 +203,17 @@ class Server:
 
     # -- requests
     def speech(self, text: str, ref_wav: Path, ref_text: str, seed: int, timeout: float) -> tuple[np.ndarray, int]:
+        """One speech request. A Fish S2 request keeps tags whole (``tag_aware``: by default S2 cut "[whisper in small
+        voice]" at its 200-character chunk and read "small voice" aloud) and is one generation, so a tag in front
+        covers the whole fragment. Drama 3 keeps the server's own chunks (tag-aware, 128 characters): as one
+        generation of up to 600 characters it stops at its 1,024-frame budget and loses the last words, and its codec
+        decodes a whole generation at once."""
         body = {"model": self.spec.family, "input": text, "voice_ref": str(ref_wav), "reference_text": ref_text,
                 "seed": int(seed), "response_format": "wav"}
         if self.spec.family == "cosyvoice3":
             body["options"] = {"template_name": "zero_shot"}
+        elif self.spec.family == "fish_audio":
+            body["options"] = {"text_chunk_mode": "tag_aware", "text_chunk_size": str(FISH_TEXT_CHUNK)}
         req = urllib.request.Request(f"http://127.0.0.1:{self.port}/v1/audio/speech",
                                      json.dumps(body, ensure_ascii=False).encode("utf-8"),
                                      {"Content-Type": "application/json"})

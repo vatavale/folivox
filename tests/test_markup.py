@@ -126,7 +126,7 @@ def test_planning_splits_by_speaker_and_writes_tags_only_when_allowed():
     first = chunks[0]
     assert first.speaker == 1 and first.text.startswith("[whispering] ") and first.markup == "[whispering]"
     assert "[whispering]" not in first.source and first.source.startswith("Ты куда")
-    assert any(c.text.startswith("[sighs] ") for c in chunks)
+    assert any("[sighs] Дверь" in c.text for c in chunks)  # an inline tag stays in its fragment, before its word
     assert "".join(c.source.replace(" ", "") for c in chunks if c.kind == "p")  # text is still there
     plain = plan(MarkupContext(m, 0, False))
     assert all("[" not in c.text for c in plain) and {c.speaker for c in plain} == {0, 1, 2}
@@ -247,7 +247,7 @@ def test_render_uses_each_speakers_voice_and_tags(tmp_path, monkeypatch):
     by_wav = {c["wav"] for c in calls}
     assert by_wav == {"main.wav", "anna.wav"}  # the narrator and the speaker with a voice of their own
     assert any(c["wav"] == "anna.wav" and c["text"].startswith("[whispering]") for c in calls)
-    assert any(c["text"].startswith("[sighs]") for c in calls)
+    assert any("[sighs] Дверь" in c["text"] for c in calls)  # inline, in the narrator's fragment
     j = Journal(tmp_path / "w")
     assert {c.speaker for c in j.chunks()} == {0, 1, 2}
     j.close()
