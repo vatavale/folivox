@@ -25,6 +25,7 @@ Folivox turns a whole book, many hours of it, into a finished audiobook. Out of 
 running entirely on your machine: no account, no subscription, no per-character fee, nothing uploaded.
 
 It is one application with many engines behind it. The book can be read by the free local CosyVoice 3, by the
+local [VoxCPM2](docs/native-runtime.md#voxcpm2) (the closest likeness to the sample voice), by the
 local [Fish Audio Drama 3](docs/fish-engines.md) (80+ languages, several voices in one scene; needs a Mac with enough memory),
 or by ElevenLabs, OpenAI, Gemini, Cartesia or Fish Audio online with your own API key. A narrator voice can come from the bundled
 catalog, from your own recording, or be designed for this particular book. Everything around the voice,
@@ -126,7 +127,7 @@ Details, options, manual install and troubleshooting: [docs/install.md](docs/ins
 
 | | Free, on your computer | With an online engine (your API key) |
 |---|---|---|
-| **Who reads** | CosyVoice 3 or Fish Audio Drama 3 (80+ languages), local and offline | ElevenLabs, OpenAI, Gemini, Cartesia or Fish Audio |
+| **Who reads** | CosyVoice 3, VoxCPM2 or Fish Audio Drama 3 (80+ languages), local and offline | ElevenLabs, OpenAI, Gemini, Cartesia or Fish Audio |
 | **Voice** | Clones any sample: bundled, recorded, uploaded, cut from a video or generated; several voices in one book | The provider's voices, or a voice designed or localised for the book |
 | **Cost** | Free (Drama 3 needs a Mac with enough memory) | Estimated before you start, confirmed by you, with an optional spending cap |
 | **Your text** | Never leaves your computer | Sent to that provider |
@@ -191,9 +192,9 @@ Prices, limits and terms of all five engines: [docs/cloud-engines.md](docs/cloud
 - **10 languages with full rules, 80+ with Drama 3.** Russian, English, German, French, Spanish, Italian, Chinese, Japanese, Korean and Dutch get their own text rules (CosyVoice reads the first nine; Dutch needs a Fish or online engine). Any other language Fish Audio Drama 3 reads, also locally (84 in all, e.g. Polish, Portuguese, Arabic, Hindi, Thai), works too. Detected from the book's text; `--lang` overrides it. Books with passages in other languages are read fragment by fragment in the right language.
 - **Text prepared for speech.** Numbers, dates, times, money, units, roman numerals and abbreviations read in full, with case and gender agreement where the language has it (Russian cases, Spanish `veintiuna`, French `une`, German `eine`, Korean native counters, Chinese `两`); sentences split and packed into fragments; dialogue pauses. [Per-language table](docs/how-it-works.md#what-the-normaliser-reads-out-per-language).
 - **Stress, `ё` and your own pronunciations.** For Russian, `ё` is restored automatically with ruaccent, and full stress marks are available (`--stress all`, experimental). Names and invented words: a plain-text dictionary next to the book (`Kvothe = Quothe`), also editable in the studio. [Details](docs/pronunciation.md).
-- **Quality control.** Every fragment is listened back with Whisper. If it does not match the text it is read again, and the best take is kept (`--takes`, default 3).
-- **Real audiobook files.** One `.m4b` with chapter markers, cover and metadata (title, author, narrator, year, description, series), or one `.mp3` per chapter. Loudness-normalised (−18 LUFS).
-- **Several voices in one book.** A narrator and characters, each with their own voice and expression tags (`[sighs]`). A local LLM (or Claude or an OpenAI-compatible model with your key, with a cost estimate first and an optional spending cap) can mark the speakers automatically; check and fix them in the studio's markup editor. [Details](docs/markup.md).
+- **Quality control.** Every fragment is listened back with Whisper. If it does not match the text, or a word is swapped or dropped, it is read again, and the best take is kept (`--takes`, default 3). At the high level every name must be heard as written, and in English books a phoneme check can warn about a name that only sounds wrong. [Details](docs/pronunciation.md).
+- **Real audiobook files.** One `.m4b` with chapter markers, cover and metadata (title, author, narrator, year, description, series), or one `.mp3` per chapter. Loudness-normalised (−18 LUFS). Download it from the studio, or have each chapter written to a folder as soon as it is done (`--chapter-outbox`) and start listening while the rest renders.
+- **Several voices in one book.** A narrator and characters, each with their own voice and expression tags (`[sighs]`) in each engine's own spelling. A local LLM (or Claude or an OpenAI-compatible model with your key, with a cost estimate first, an optional spending cap, and Claude's batch mode at half the price) can mark the speakers and suggest tags; check and fix them in the studio's markup editor. [Details](docs/markup.md).
 - **A voice from any recording.** Drop a video or a long recording: Folivox finds clean 6–15 s stretches and shows them with their text. [Details](docs/voices.md).
 - **Built for 10-hour books.** Every finished fragment is journalled. Stop, crash or lose power, then run again and it continues. Edit the text and only changed fragments are redone. The previous file is never replaced until the new one is complete.
 - **Studio with live progress.** Chapter lanes, the fragment being read, elapsed and remaining time, retakes, playback of finished chapters, a quick preview before the long run. Local only, token-protected.

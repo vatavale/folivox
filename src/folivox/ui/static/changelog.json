@@ -1,5 +1,71 @@
 [
  {
+  "version": "0.1.0.475",
+  "date": "2026-12-09",
+  "items": [
+   {
+    "type": "new",
+    "text": "VoxCPM2, a new local reader (OpenBMB, Apache-2.0) on the native runtime: the closest likeness to the sample voice of the readers measured, and 98 % of fragments passed the quality check in a test book. Install it with folivox runtime install --model voxcpm2 (3.0 GB) and render with --tts voxcpm2; the studio lists it once installed."
+   },
+   {
+    "type": "new",
+    "text": "Faster renders with the native engines: the next fragment is read while Whisper checks the current one, chapters are finished in the background, the m4b is joined from the finished chapters instead of encoded again, loudness takes one pass instead of two, and the studio keeps the engine loaded between jobs with the same reader."
+   },
+   {
+    "type": "new",
+    "text": "Chapters as they finish: with --chapter-outbox (or [output] chapter_outbox in config.toml) each chapter is written to a folder as soon as it is done, so you can start listening to a long book before the render ends."
+   },
+   {
+    "type": "new",
+    "text": "Studio: a finished book has a Download audio button (an .m4b, or the mp3 chapters as a zip) and can be shown in the file manager, also later after reopening it."
+   },
+   {
+    "type": "new",
+    "text": "A stricter quality check: the standard level now also catches a swapped, dropped or added word, and the high level requires every name of the book to be heard as written. In English books --qa-phonemes cuda (or cpu) listens to each word on your pronunciation list and warns when it may sound wrong."
+   },
+   {
+    "type": "new",
+    "text": "Expression tags are written in each engine's own spelling or left out, an inline tag stays inside its sentence, and a take that reads its tag aloud is made again. The markup editor can suggest tags, from simple rules or from the markup model, for you to accept or dismiss."
+   },
+   {
+    "type": "new",
+    "text": "Marking speakers with Claude can run in batch mode (--batch, or the batch switch in the studio) at half the price; it is slower, and nothing already paid for is lost if the run stops."
+   },
+   {
+    "type": "new",
+    "text": "--join-paragraphs packs short paragraphs into fewer fragments for local engines (about 15 % faster on CosyVoice 3)."
+   },
+   {
+    "type": "new",
+    "text": "Drama 3 and Fish S2 use the newer audio.cpp server (v0.9.8): faster decoding with less memory on the card, quicker retakes, and Drama 3 loads faster with about 10 GB less RAM."
+   },
+   {
+    "type": "new",
+    "text": "Python 3.13 and 3.14 are supported."
+   },
+   {
+    "type": "fix",
+    "text": "Drama 3 with part of the model on the CPU left too little room on the card for the quality check's Whisper."
+   },
+   {
+    "type": "fix",
+    "text": "PDFs printed from Google Docs, and pages laid out as one block of text, are read correctly."
+   },
+   {
+    "type": "fix",
+    "text": "A stopped speaker-marking run now continues where it stopped without asking the model again what it had already asked."
+   },
+   {
+    "type": "fix",
+    "text": "A .txt file with hard line breaks keeps its paragraphs, and a book with one untitled chapter names it after the book."
+   },
+   {
+    "type": "fix",
+    "text": "Whisper uses less memory on NVIDIA cards, and the GPU check no longer runs before every render."
+   }
+  ]
+ },
+ {
   "version": "0.1.0.377",
   "date": "2026-11-30",
   "items": [
