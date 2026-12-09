@@ -6,6 +6,8 @@ import json
 import os
 import shutil
 import subprocess
+import threading
+import time
 import wave
 from pathlib import Path
 
@@ -102,21 +104,26 @@ def tags(path):
 
 
 class Watch(Events):
-    """Notes what the outbox holds when the first fragment of chapter 2 starts; with ``stop``, stops the render
-    (as the studio's Stop does) once chapter 1 is in the outbox."""
+    """Notes what the outbox holds once chapter 1 is in it, looking from the first fragment of chapter 2 (chapter 1 is
+    finished on another thread while chapter 2 is read); with ``stop``, stops the render (as the studio's Stop does)
+    then."""
 
     def __init__(self, folder, stop=False):
         self.folder, self.stop, self.seen = folder, stop, None
 
     def chunk_started(self, chunk):
         if chunk.chapter == 1 and self.seen is None:
+            for _ in range(200):
+                if (self.folder / FIRST).exists() and (self.folder / "book.json").exists():
+                    break
+                time.sleep(0.05)
             self.seen = (book_json(self.folder), sorted(os.listdir(self.folder)))
 
     def cancelled(self):
         return self.stop and (self.folder / FIRST).exists()
 
 
-def test_chapter_one_is_written_before_chapter_two_starts(tmp_path, outbox):
+def test_chapter_one_is_written_while_chapter_two_is_read(tmp_path, outbox):
     folder = outbox / "Ann Writer - The Book"
     watch = Watch(folder)
     out = render(make_book(), options(tmp_path), watch)
@@ -391,3 +398,57 @@ def test_without_every_chapter_in_the_outbox_the_m4b_is_encoded_from_the_chapter
     flac = [decoded(tmp_path / "work" / "chapters" / f"00{n}.flac") for n in (1, 2)]
     assert abs(len(decoded(out)) - sum(map(len, flac))) < 2048  # one encode of both chapters, not chapter 1's copy
     assert chapter_starts(out) == pytest.approx([0.0, len(flac[0]) / 24000], abs=1e-3)
+
+
+class Slow(Tone):
+    """Notes the moment each fragment is read, so a test can see that chapter 2 was read while chapter 1 was built."""
+
+    def __init__(self, log):
+        super().__init__()
+        self.log = log
+
+    def synthesize_audio(self, text, voice, seed, speed):
+        self.log.append(("read", text, threading.current_thread().name, time.monotonic()))
+        return super().synthesize_audio(text, voice, seed, speed)
+
+
+class Stages(Events):
+    def __init__(self):
+        self.seen = []
+
+    def stage(self, name, detail=""):
+        self.seen.append((name, threading.current_thread().name))
+
+
+def test_chapter_two_is_read_while_chapter_one_is_built(tmp_path, outbox, monkeypatch):
+    log = []
+    monkeypatch.setattr(pipeline, "load_engine", lambda opts, events: Slow(log))
+    real = pipeline.build_chapter
+
+    def slow_build(parts, out, sample_rate, lead_in=0.3):
+        log.append(("build", out.name, threading.current_thread().name, time.monotonic()))
+        if out.name == "001.flac":
+            time.sleep(1.0)  # an ffmpeg loudness pass that takes a while
+        return real(parts, out, sample_rate, lead_in)
+
+    monkeypatch.setattr(pipeline, "build_chapter", slow_build)
+    events = Stages()
+    render(make_book(), options(tmp_path), events)
+    build_one = next(e for e in log if e[:2] == ("build", "001.flac"))
+    read_two = next(e for e in log if e[0] == "read" and e[1] == TWO)
+    assert build_one[2] != threading.main_thread().name  # not on the render thread
+    assert read_two[3] - build_one[3] < 0.5  # chapter 2 did not wait for chapter 1's second of building
+    assert [c["file"] for c in book_json(outbox / "Ann Writer - The Book")["chapters"]] == [FIRST, SECOND]
+    # the worker's events still reach the caller on the render thread
+    chapter = [t for name, t in events.seen if name == "chapter"]
+    assert len(chapter) == 2 and set(chapter) == {threading.current_thread().name}
+
+
+def test_a_chapter_that_fails_to_build_still_fails_the_render(tmp_path, outbox, monkeypatch):
+    def broken(parts, out, sample_rate, lead_in=0.3):
+        raise RuntimeError("ffmpeg failed:\nInvalid data found when processing input")
+
+    monkeypatch.setattr(pipeline, "build_chapter", broken)
+    with pytest.raises(RuntimeError, match="Invalid data"):
+        render(make_book(), options(tmp_path))
+    assert not (tmp_path / "audiobooks" / "Ann Writer - The Book.m4b").exists()

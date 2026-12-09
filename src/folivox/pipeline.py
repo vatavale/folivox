@@ -559,6 +559,67 @@ def synthesize_pending(journal: Journal, engine, voice, asr, opts: RenderOptions
         prefetch.close()
 
 
+class _Relay:
+    """The render's events for code that may run on another thread: called there, an event waits until the render
+    thread calls :meth:`flush` (``Events`` are called from the render thread only)."""
+
+    def __init__(self, events: Events):
+        import threading
+
+        self._events, self._owner, self._lock, self._queue = events, threading.get_ident(), threading.Lock(), []
+
+    def __getattr__(self, name: str):
+        import threading
+
+        fn = getattr(self._events, name)
+
+        def call(*args, **kwargs):
+            if threading.get_ident() == self._owner:
+                return fn(*args, **kwargs)
+            with self._lock:
+                self._queue.append((fn, args, kwargs))
+
+        return call
+
+    def flush(self) -> None:
+        with self._lock:
+            queue, self._queue = self._queue, []
+        for fn, args, kwargs in queue:
+            fn(*args, **kwargs)
+
+
+class _Finisher:
+    """Finishes chapters (the loudness pass, the outbox's AAC encode) on one worker thread, in order, so synthesis goes
+    on with the next chapter instead of waiting for ffmpeg. The worker's events and its first error reach the render
+    thread at the next :meth:`submit` and at :meth:`close`, which waits for every chapter."""
+
+    def __init__(self, work, relay: _Relay):
+        from concurrent.futures import ThreadPoolExecutor
+
+        self.work, self.relay, self.futures = work, relay, []
+        self.pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="folivox-chapter")
+
+    def submit(self, ci: int) -> None:
+        self._settle(wait=False)
+        self.futures.append(self.pool.submit(self.work, ci))
+
+    def _settle(self, wait: bool) -> None:
+        self.relay.flush()
+        for f in [f for f in self.futures if wait or f.done()]:
+            self.futures.remove(f)
+            f.result()  # the first error, as when chapters were finished inline
+        self.relay.flush()
+
+    def close(self, raise_errors: bool = True) -> None:
+        """Wait for every chapter; a chapter whose last fragment was kept is finished even when the render stops."""
+        try:
+            self.pool.shutdown(wait=True)
+            if raise_errors:
+                self._settle(wait=True)
+        finally:
+            self.relay.flush()
+
+
 def _cached_sample_rate(journal: Journal) -> int | None:
     """Sample rate of the planned takes on disk. The journal's ``sample_rate`` is that of the last run, which
     may have used another engine (Fish 44.1 kHz after CosyVoice 24 kHz) whose takes are not in this plan."""
@@ -952,7 +1013,8 @@ def render(book: Book, opts: RenderOptions, events: Events | None = None) -> Pat
         from folivox.outbox import Outbox
 
         # None when no chapter outbox is set
-        outbox = Outbox.open(journal, opts, lambda: (book_meta(book, opts), book_cover(book, opts)), events)
+        relay = _Relay(events)  # the outbox also writes from the chapter finisher's thread
+        outbox = Outbox.open(journal, opts, lambda: (book_meta(book, opts), book_cover(book, opts)), relay)
         if not cloud:
             for note in voice_accent_notes(journal, markup, opts):
                 events.warning(note)
@@ -979,13 +1041,21 @@ def render(book: Book, opts: RenderOptions, events: Events | None = None) -> Pat
                 sample_rate = engine.sample_rate
             events.stage("device", f"Device: {device_label(engine)}")
 
-            def chapter_done(ci: int) -> None:  # written as soon as it is finished
-                chapter = chapter_audio(journal, ci, dict(journal.chapters())[ci], sample_rate, events)
+            def chapter_done(ci: int) -> None:  # written as soon as it is finished, while the next one is read
+                chapter = chapter_audio(journal, ci, dict(journal.chapters())[ci], sample_rate, relay)
                 if chapter is not None:  # a chapter with no fragments makes no audio
                     outbox.publish(ci, *chapter)
 
-            synthesize_pending(journal, engine, voice, asr, opts, events, voices,
-                               chapter_done if outbox is not None else None)
+            finisher = _Finisher(chapter_done, relay) if outbox is not None else None
+            try:
+                synthesize_pending(journal, engine, voice, asr, opts, events, voices,
+                                   finisher.submit if finisher is not None else None)
+            except BaseException:
+                if finisher is not None:
+                    finisher.close(raise_errors=False)  # the render's own error is the one to report
+                raise
+            if finisher is not None:
+                finisher.close()
         else:
             sample_rate = _cached_sample_rate(journal) or journal.meta("sample_rate", 24000)
         journal.set_meta(sample_rate=sample_rate)
