@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -13,7 +14,14 @@ import numpy as np
 
 from folivox.audio import load
 
-LOUDNORM = "loudnorm=I=-18:TP=-1.5:LRA=11"
+TARGET_LUFS = -18.0  # a chapter's integrated loudness (ITU-R BS.1770)
+# One gain to TARGET_LUFS, then a look-ahead peak limiter at -2 dBFS without its automatic level, so the peaks a gain
+# lifts too high are held under the ceiling and the rest is left as read. It replaced ffmpeg's loudnorm, a dynamic gain
+# with its own measuring pass: on an 11.8-minute chapter (2026-12-01) the same -18.2 LUFS after AAC, a true peak 0.3 dB
+# lower, a slightly wider loudness range (6.2 against 5.9 LU), and one ffmpeg pass over the chapter instead of two.
+LIMITER = "alimiter=limit=0.794:level=disabled"
+TRUE_PEAK_DB = -1.5  # dBTP, what loudnorm promised (TP=-1.5)
+TRUE_PEAK_MARGIN = 0.1  # dB under it: ebur128's summary rounds to 0.1 dB
 
 
 class FFmpegMissing(RuntimeError):
@@ -41,14 +49,16 @@ def ffmpeg() -> str:
     return exe
 
 
-def run(args: list[str]) -> None:
+def run(args: list[str], loglevel: str = "error") -> str:
+    """ffmpeg with ``args``; returns its messages at ``loglevel`` and above."""
     # explicit UTF-8: the Windows console code page cannot decode ffmpeg's messages about non-ASCII paths
-    proc = subprocess.run([ffmpeg(), "-hide_banner", "-loglevel", "error", "-y", *args],
+    proc = subprocess.run([ffmpeg(), "-hide_banner", "-nostats", "-loglevel", loglevel, "-y", *args],
                           capture_output=True, text=True, encoding="utf-8", errors="replace")
     if proc.returncode != 0:
         err = proc.stderr.strip()[-2000:]
         hint = " (the disk may be full)" if "no space left" in err.lower() else ""
         raise RuntimeError(f"ffmpeg failed{hint}:\n{err}")
+    return proc.stderr
 
 
 @dataclass
@@ -58,8 +68,48 @@ class ChapterAudio:
     duration: float
 
 
+def _k_weighting(sr: int) -> np.ndarray:
+    """BS.1770's K-weighting (a high shelf, then a high pass) as second-order sections, derived for any sample rate."""
+    def biquad(gain_db: float, q: float, fc: float, shelf: bool) -> list[float]:
+        a = 10 ** (gain_db / 40.0)
+        w0 = 2.0 * np.pi * fc / sr
+        alpha, cw = np.sin(w0) / (2.0 * q), np.cos(w0)
+        if shelf:
+            b = [a * ((a + 1) + (a - 1) * cw + 2 * np.sqrt(a) * alpha), -2 * a * ((a - 1) + (a + 1) * cw),
+                 a * ((a + 1) + (a - 1) * cw - 2 * np.sqrt(a) * alpha)]
+            den = [(a + 1) - (a - 1) * cw + 2 * np.sqrt(a) * alpha, 2 * ((a - 1) - (a + 1) * cw),
+                   (a + 1) - (a - 1) * cw - 2 * np.sqrt(a) * alpha]
+        else:
+            b = [(1 + cw) / 2, -(1 + cw), (1 + cw) / 2]
+            den = [1 + alpha, -2 * cw, 1 - alpha]
+        return [x / den[0] for x in (*b, *den)]
+
+    return np.array([biquad(4.0, 1 / np.sqrt(2), 1500.0, True), biquad(0.0, 0.5, 38.0, False)])
+
+
+def integrated_lufs(audio: np.ndarray, sr: int) -> float | None:
+    """Integrated loudness (ITU-R BS.1770-4) of mono audio: 400 ms blocks every 100 ms, the absolute gate at -70 LUFS
+    and the relative one 10 LU under. None for silence or under 400 ms."""
+    from scipy.signal import sosfilt
+
+    y = sosfilt(_k_weighting(sr).astype(np.float32), audio.astype(np.float32))
+    step = int(0.1 * sr)
+    n = len(y) // step
+    if n < 4:
+        return None
+    p = np.square(y[:n * step], dtype=np.float64).reshape(n, step).sum(axis=1)  # each 100 ms
+    z = (p[:-3] + p[1:-2] + p[2:-1] + p[3:]) / (4 * step)  # each 400 ms block's mean square
+    z = z[-0.691 + 10 * np.log10(np.maximum(z, 1e-30)) > -70]
+    if not len(z):
+        return None
+    z = z[-0.691 + 10 * np.log10(z) > -0.691 + 10 * np.log10(z.mean()) - 10]
+    return float(-0.691 + 10 * np.log10(z.mean()))
+
+
 def build_chapter(parts: list[tuple[Path, float]], out: Path, sample_rate: int, lead_in: float = 0.3) -> float:
-    """Concatenate chunk files with the given trailing pauses, loudness-normalise, write FLAC."""
+    """Concatenate chunk files with the given trailing pauses, bring them to TARGET_LUFS (one gain, peaks limited),
+    write FLAC. The true peak stays at or under TRUE_PEAK_DB: when a peak between the samples still passes it after
+    the limiter's ceiling (rare in speech), the whole chapter comes down by the difference."""
     import soundfile as sf
 
     pieces = [np.zeros(int(sample_rate * lead_in), np.float32)]
@@ -69,21 +119,27 @@ def build_chapter(parts: list[tuple[Path, float]], out: Path, sample_rate: int, 
             raise ValueError(f"{path}: sample rate {sr} != {sample_rate}")
         pieces += [audio, np.zeros(int(sample_rate * pause), np.float32)]
     audio = np.concatenate(pieces)
+    lufs = integrated_lufs(audio, sample_rate)
+    gain = 0.0 if lufs is None else TARGET_LUFS - lufs
     out.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory() as tmp:
-        raw = Path(tmp) / "raw.wav"
-        sf.write(str(raw), audio, sample_rate, subtype="PCM_16")
-        tmp_out = out.with_suffix(".tmp.flac")
-        try:
-            run(["-i", str(raw), "-af", LOUDNORM, "-ar", str(sample_rate), "-ac", "1", "-c:a", "flac",
-                 str(tmp_out)])
-            tmp_out.replace(out)
-        finally:
-            tmp_out.unlink(missing_ok=True)
-    from folivox.audio import audio_seconds
-
-    # the length of the file as written (loudnorm may resample internally), used for chapter marks
-    return audio_seconds(out) or len(audio) / sample_rate
+        raw, limited = Path(tmp) / "raw.wav", Path(tmp) / "limited.wav"
+        sf.write(str(raw), audio, sample_rate, subtype="FLOAT")  # floats both ways: rounded to 16 bits once, at the end
+        # ebur128 after the limiter reads the true peak of what it wrote (its summary, at the info level)
+        log = run(["-i", str(raw), "-af", f"volume={gain:.2f}dB,{LIMITER},ebur128=peak=true:framelog=quiet",
+                   "-ar", str(sample_rate), "-ac", "1", "-c:a", "pcm_f32le", str(limited)], loglevel="info")
+        audio, _ = sf.read(str(limited), dtype="float32")
+    peak = re.search(r"True peak:\s+Peak:\s+(-?[\d.]+)", log)
+    over = float(peak.group(1)) - (TRUE_PEAK_DB - TRUE_PEAK_MARGIN) if peak else 0.0
+    if over > 0:
+        audio = audio * np.float32(10 ** (-over / 20))
+    tmp_out = out.with_suffix(".tmp.flac")
+    try:
+        sf.write(str(tmp_out), audio, sample_rate, subtype="PCM_16", format="FLAC")
+        tmp_out.replace(out)
+    finally:
+        tmp_out.unlink(missing_ok=True)
+    return len(audio) / sample_rate
 
 
 def _concat_path(p: Path) -> str:
