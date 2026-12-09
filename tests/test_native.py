@@ -361,7 +361,7 @@ def test_a_borrowed_server_reads_the_fragments_and_is_never_stopped_by_the_borro
     eng.synthesize("Один.", voice)
     eng.close()
     native.shutdown_all()  # the borrower exits
-    assert [r["pid"] for r in requests()] == [owner.proc.pid]
+    assert [r["port"] for r in requests()] == [owner.port]  # its port: on Windows proc.pid can be a launcher's
     assert asked == [eng.spec] and owner.alive()
 
 

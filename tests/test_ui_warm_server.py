@@ -58,9 +58,13 @@ def run(m: JobManager, tmp_path: Path, tts: str = "cosyvoice3"):
     return job
 
 
-def request_pids(tmp_path: Path) -> list[int]:
+def requests(tmp_path: Path) -> list[dict]:
     p = tmp_path / "requests.jsonl"
-    return [json.loads(x)["pid"] for x in p.read_text(encoding="utf-8").splitlines()] if p.exists() else []
+    return [json.loads(x) for x in p.read_text(encoding="utf-8").splitlines()] if p.exists() else []
+
+
+def request_pids(tmp_path: Path) -> list[int]:
+    return [r["pid"] for r in requests(tmp_path)]
 
 
 def warm() -> list[native.Server]:
@@ -73,8 +77,9 @@ def test_the_next_job_with_the_same_reader_uses_the_warm_server(fake_server):
     (server,) = warm()  # the render process has ended; its server has not
     assert server.users == 0  # given back before the job reported its end
     run(m, fake_server)
-    pids = request_pids(fake_server)
-    assert pids == [server.proc.pid] * 2  # both jobs read on the one server, loaded once
+    # both jobs read on the one server, loaded once (by its port: on Windows proc.pid can be a launcher's)
+    assert [r["port"] for r in requests(fake_server)] == [server.port] * 2
+    assert len(set(request_pids(fake_server))) == 1
 
 
 def test_a_job_with_another_reader_stops_the_warm_server_first(fake_server):
