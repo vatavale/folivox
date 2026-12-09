@@ -333,3 +333,61 @@ def test_the_render_option_wins_over_the_variable(tmp_path, outbox):
     render(make_book(), options(tmp_path, chapter_outbox=mine), Events())
     assert sorted(os.listdir(mine / "Ann Writer - The Book")) == [FIRST, SECOND, "book.json"]
     assert not outbox.exists()
+
+
+def decoded(path):
+    """The samples a player gets from a file: every packet decoded, as float32."""
+    out = subprocess.run(["ffmpeg", "-v", "error", "-i", str(path), "-map", "0:a", "-f", "f32le", "-"],
+                         capture_output=True, check=True).stdout
+    return np.frombuffer(out, "<f4")
+
+
+def packets(path):
+    """The AAC packets of a file, as stored."""
+    return subprocess.run(["ffmpeg", "-v", "error", "-i", str(path), "-map", "0:a", "-c", "copy", "-f", "data", "-"],
+                          capture_output=True, check=True).stdout
+
+
+def chapter_starts(path):
+    out = subprocess.run(["ffprobe", "-v", "error", "-show_chapters", "-of", "json", str(path)], capture_output=True,
+                         text=True, check=True).stdout
+    return [float(c["start_time"]) for c in json.loads(out)["chapters"]]
+
+
+def test_the_m4b_is_the_outbox_chapters_joined_not_a_second_encode(tmp_path, outbox, monkeypatch):
+    from folivox import outbox as box
+    from folivox.audio import assemble
+
+    aac_seconds = assemble.aac_seconds
+    encodes = []
+    for module in (assemble, box):
+        real = module.run
+        monkeypatch.setattr(module, "run", lambda args, real=real: (encodes.append(args[-1]) if "aac" in args else None,
+                                                                   real(args))[1])
+    out = render(make_book(), options(tmp_path))
+    folder = outbox / "Ann Writer - The Book"
+    assert [os.path.basename(p) for p in encodes] == [f".{FIRST}.part", f".{SECOND}.part"]  # each chapter once
+    # the book holds the delivered chapters' packets as they are, and its marks fall where chapter 2's packets begin
+    assert packets(out) == packets(folder / FIRST) + packets(folder / SECOND)
+    first = aac_seconds(folder / FIRST)
+    assert first > decoded(folder / FIRST).size / 24000  # its priming packet plays too: a copy has no edit list
+    assert chapter_starts(out) == pytest.approx([0.0, first], abs=1e-3)
+    assert decoded(out).size / 24000 == pytest.approx(first + aac_seconds(folder / SECOND), abs=1e-6)
+    assert tags(out)["title"] == "The Book"
+
+
+def test_without_every_chapter_in_the_outbox_the_m4b_is_encoded_from_the_chapters(tmp_path, outbox, monkeypatch):
+    from folivox import outbox as box
+
+    encode = box.run
+
+    def disk_full_for_chapter_two(args):
+        if args[-1].endswith(f"/.{SECOND}.part"):
+            raise RuntimeError("ffmpeg failed (the disk may be full):\nNo space left on device")
+        encode(args)
+
+    monkeypatch.setattr(box, "run", disk_full_for_chapter_two)
+    out = render(make_book(), options(tmp_path))
+    flac = [decoded(tmp_path / "work" / "chapters" / f"00{n}.flac") for n in (1, 2)]
+    assert abs(len(decoded(out)) - sum(map(len, flac))) < 2048  # one encode of both chapters, not chapter 1's copy
+    assert chapter_starts(out) == pytest.approx([0.0, len(flac[0]) / 24000], abs=1e-3)

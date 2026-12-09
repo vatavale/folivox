@@ -713,8 +713,9 @@ def assemble(journal: Journal, book: Book, opts: RenderOptions, sample_rate: int
     if opts.mp3:
         out_dir = opts.output if opts.output.suffix == "" else opts.output.with_suffix("")
         write_mp3s(built, out_dir, meta, cover)
-    else:
-        write_m4b(built, opts.output, meta, cover, opts.bitrate)
+    else:  # the outbox's AAC chapters joined as they are, when it holds every one: one encode, not two
+        streams = outbox.streams([ci for ci, _ in journal.chapters() if ci in published]) if outbox else None
+        write_m4b(built, opts.output, meta, cover, opts.bitrate, streams)
     if outbox is not None:  # only once the whole book is written beside it
         outbox.finish(published)
     return out_dir if opts.mp3 else opts.output

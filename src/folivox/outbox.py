@@ -97,6 +97,13 @@ class Outbox:
         except OSError as e:  # listed by the next write that succeeds
             self._warn(f"The chapter outbox's book.json could not list chapter {n}", e)
 
+    def streams(self, built: list[int]) -> list[Path] | None:
+        """The chapter file of each journal chapter in ``built``, in order, when every one is here as this render wrote
+        or confirmed it (same audio, bitrate and tags): the m4b is then made of these streams, not a second AAC encode
+        of the same audio. None when any is missing (a chapter that could not be written)."""
+        files = [self.folder / c["file"] if (c := self.chapters.get(self.numbers.get(ci, 0))) else None for ci in built]
+        return files if all(f is not None and f.is_file() for f in files) else None
+
     def _withdraw(self, n: int) -> None:
         """Chapter ``n`` out of delivery: book.json stops listing it (by rename), then its file goes."""
         gone = self.chapters.pop(n)
