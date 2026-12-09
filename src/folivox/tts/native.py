@@ -332,7 +332,11 @@ def change_speed(audio: np.ndarray, sr: int, speed: float) -> np.ndarray:
 class NativeCosyVoiceEngine(TTSEngine):
     name = "cosyvoice3"
     languages = ("ru", "en", "zh", "ja", "ko", "de", "es", "fr", "it")
-    parallel = 1  # the LLM runs inside the server; there is nothing to prepare ahead
+    parallel = 1  # one request at a time: the server serialises them anyway
+    # The request is stage 1 (prepare), so the pipeline's Prefetcher sends fragment N+1 while the render thread checks
+    # fragment N with Whisper. One fragment ahead keeps the server busy; a retake, or a clip sharing this server,
+    # then waits behind one fragment at most.
+    lookahead = 1
 
     def __init__(self, backend: str = "auto", weights: str = "q8_0", weight_type: str = "f16",
                  threads: int | None = None, device: str | int = "auto", **_unused):
@@ -359,13 +363,14 @@ class NativeCosyVoiceEngine(TTSEngine):
             self._refs[voice.id] = reference_wav(voice)
         return self._refs[voice.id]
 
-    def synthesize_audio(self, text: str, voice: Voice, seed: int, speed: float):
+    def prepare(self, text: str, voice: Voice, seed: int = 0, lang: str = "") -> tuple[tuple[np.ndarray, int], float]:
+        """The server request (on the Prefetcher's thread during a render): ``((audio, sample rate), seconds)``."""
         ref = self.prepare_voice(voice)
         timeout = synth_timeout(len(text))
         t0 = time.time()
         for attempt in (0, 1):
             try:
-                audio, sr = self._server.speech(text, ref, voice.transcript, seed, timeout)
+                made = self._server.speech(text, ref, voice.transcript, seed, timeout)
                 break
             except ServerGone:
                 if attempt:
@@ -373,8 +378,18 @@ class NativeCosyVoiceEngine(TTSEngine):
                 with self._server.lock:  # one restart per fragment, then the error reaches the caller
                     if not self._server.alive():
                         self._server.start()
+        return made, time.time() - t0
+
+    def finish(self, prepared: tuple[np.ndarray, int], voice: Voice, speed: float = 1.0) -> tuple[np.ndarray, float]:
+        audio, sr = prepared
         self.sample_rate = sr
+        t0 = time.time()
         return change_speed(audio, sr, speed), time.time() - t0
+
+    def synthesize_audio(self, text: str, voice: Voice, seed: int, speed: float):
+        prepared, t1 = self.prepare(text, voice, seed)
+        audio, t2 = self.finish(prepared, voice, speed)
+        return audio, t1 + t2
 
     def close(self) -> None:
         if not self._closed:
