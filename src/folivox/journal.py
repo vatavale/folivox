@@ -86,7 +86,9 @@ class Journal:
         self.dir = Path(work_dir)
         self.audio_dir = self.dir / "audio"
         self.audio_dir.mkdir(parents=True, exist_ok=True)
-        self.db = sqlite3.connect(self.dir / "journal.sqlite", isolation_level=None)  # autocommit
+        # autocommit; check_same_thread off for the render's chapter finisher (pipeline._Finisher), which reads the plan
+        # and writes meta from its own thread while the render thread records takes
+        self.db = sqlite3.connect(self.dir / "journal.sqlite", isolation_level=None, check_same_thread=False)
         self.db.execute("PRAGMA journal_mode=WAL")
         self.db.executescript(SCHEMA)
         cols = {r[1] for r in self.db.execute("PRAGMA table_info(chunks)")}

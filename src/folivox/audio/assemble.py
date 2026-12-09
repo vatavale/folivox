@@ -169,9 +169,70 @@ def grouping(meta: BookMeta) -> str:
     return f"{meta.series} #{meta.series_part}".strip() if meta.series and meta.series_part else meta.series
 
 
+AAC_FRAME = 1024  # samples per AAC-LC packet
+
+
+def _boxes(data: bytes, start: int, end: int):
+    """(type, payload start, payload end) of the ISO-BMFF boxes in data[start:end]."""
+    while start + 8 <= end:
+        size, kind = int.from_bytes(data[start:start + 4], "big"), data[start + 4:start + 8]
+        head = 8
+        if size == 1:
+            size, head = int.from_bytes(data[start + 8:start + 16], "big"), 16
+        elif size == 0:
+            size = end - start
+        if size < head:
+            return
+        yield kind, start + head, start + size
+        start += size
+
+
+def _moov(path: Path) -> bytes:
+    """The movie box of an MP4, read without the media data (which can be hundreds of MB)."""
+    with open(path, "rb") as f:
+        while head := f.read(8):
+            if len(head) < 8:
+                break
+            size, kind, skip = int.from_bytes(head[:4], "big"), head[4:], 8
+            if size == 1:
+                size, skip = int.from_bytes(f.read(8), "big"), 16
+            if kind == b"moov":
+                return head + (f.read(size - skip) if size else f.read())
+            if size < skip:
+                break
+            f.seek(size - skip, os.SEEK_CUR)
+    raise ValueError(f"{path}: not an MP4 file")
+
+
+def aac_seconds(path: Path) -> float:
+    """How long an AAC .m4a plays when its packets are copied into another file: every packet, the encoder's
+    priming packet included (a copy keeps no edit list), from the sound track's sample table."""
+    data = _moov(path)
+    for kind, a, b in _boxes(data, 8, len(data)):
+        if kind != b"trak":
+            continue
+        mdia = next(((x, y) for k, x, y in _boxes(data, a, b) if k == b"mdia"), None)
+        parts = {k: (x, y) for k, x, y in _boxes(data, *mdia)} if mdia else {}
+        hdlr = parts.get(b"hdlr")
+        if hdlr is None or data[hdlr[0] + 8:hdlr[0] + 12] != b"soun":
+            continue
+        mdhd = parts[b"mdhd"][0]
+        at = mdhd + (12 if data[mdhd] == 0 else 20)  # the timescale: the sample rate for audio
+        rate = int.from_bytes(data[at:at + 4], "big")
+        stbl = next((x, y) for k, x, y in _boxes(data, *parts[b"minf"]) if k == b"stbl")
+        stsz = next(x for k, x, _ in _boxes(data, *stbl) if k == b"stsz")
+        return int.from_bytes(data[stsz + 8:stsz + 12], "big") * AAC_FRAME / rate
+    raise ValueError(f"{path}: no sound track")
+
+
 def write_m4b(chapters: list[ChapterAudio], out: Path, meta: BookMeta, cover: bytes | None = None,
-              bitrate: str = "64k") -> None:
+              bitrate: str = "64k", streams: list[Path] | None = None) -> None:
+    """The book as one .m4b. ``streams``: each chapter already encoded as AAC .m4a at this bitrate (the chapter
+    outbox's files); their packets are joined as they are, not encoded a second time, and the chapter marks follow
+    the joined packets. Each chapter then starts with its encoder's priming packet (silence in its lead-in)."""
     out.parent.mkdir(parents=True, exist_ok=True)
+    if streams is not None:
+        chapters = [ChapterAudio(c.title, Path(s), aac_seconds(s)) for c, s in zip(chapters, streams, strict=True)]
     with tempfile.TemporaryDirectory() as tmp:
         tmpd = Path(tmp)
         lst = tmpd / "list.txt"
@@ -204,9 +265,9 @@ def write_m4b(chapters: list[ChapterAudio], out: Path, meta: BookMeta, cover: by
             maps += ["-map", "2:v", *COVER_ARGS]
         # encode next to the target (same volume) and rename: a failed encode never touches an earlier good book
         part = out.with_name(out.name + ".part")
+        audio = ["-c:a", "copy"] if streams is not None else ["-c:a", "aac", "-b:a", bitrate, "-ac", "1"]
         try:
-            run([*args, *maps, "-c:a", "aac", "-b:a", bitrate, "-ac", "1", "-movflags", "+faststart",
-                 "-f", "mp4", str(part)])
+            run([*args, *maps, *audio, "-movflags", "+faststart", "-f", "mp4", str(part)])
             if not part.exists() or part.stat().st_size == 0:
                 raise RuntimeError("ffmpeg produced an empty file")
             os.replace(part, out)

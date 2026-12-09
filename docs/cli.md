@@ -56,6 +56,8 @@ so a program watching the folder (an uploader into a media server, say) never ta
 listened to while the rest is still rendering. A chapter that cannot be written (ffmpeg fails, the disk is full) is a
 warning, not a failure: the m4b is still made. A chapter rendered again replaces its file and entry; if the new one
 cannot be written, the old file is removed too, so an old recording never passes for the new one. Previews write nothing.
+When the outbox holds every chapter of the render, the m4b is those chapters' AAC joined as it is, not encoded a second
+time; otherwise it is encoded from the chapters as without an outbox.
 
 ## Speakers and expression tags
 
