@@ -620,7 +620,7 @@ def synthesize_pending(journal: Journal, engine, voice, asr, opts: RenderOptions
             if events.cancelled():
                 raise Cancelled
             _check_cap(engine, len(chunk.text))
-            for nxt in todo[pos: pos + 1 + max(LOOKAHEAD, engine.parallel)]:
+            for nxt in todo[pos: pos + 1 + max(getattr(engine, "lookahead", LOOKAHEAD), engine.parallel)]:
                 prefetch.submit(nxt.key, nxt.text, _seed(nxt.key, 0), (voices or {}).get(nxt.speaker), nxt.lang)
             events.chunk_started(chunk)
             kept: dict = {}
