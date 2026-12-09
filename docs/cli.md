@@ -27,6 +27,7 @@ longer explanations (`voices`, `providers`, `config`, `languages`, `resuming`, `
 | | `--stress` | `yo` | `none`, `yo` (restore ё), `all` (acute stress marks, experimental) |
 | Quality control | `--qa` / `--no-qa` | on | check each fragment with speech recognition (faster without) |
 | | `--takes` | 3 | max takes per fragment when QA finds a mismatch |
+| | `--qa-level` | `standard` | `low`: character error rate only; `standard`: also a swapped, dropped or added word; `high`: also every name and Words to check entry heard as written or respelled |
 | Providers | `--tts` | best installed Fish engine you accepted, else `cosyvoice3` | TTS provider (`folivox providers`, `folivox engines`) |
 | | `--tts-build` | `auto` | Fish engines: build id from `folivox engines` |
 | | `--asr` | `auto` | speech recognition for QA: `mlx-whisper`, `faster-whisper`, `openai` |
