@@ -33,6 +33,11 @@ CREATE TABLE IF NOT EXISTS takes (
     key TEXT PRIMARY KEY, duration REAL NOT NULL, score REAL, asr TEXT, takes INTEGER NOT NULL,
     synth_seconds REAL NOT NULL, created REAL NOT NULL
 );
+CREATE TABLE IF NOT EXISTS take_stages (key TEXT PRIMARY KEY, tts_seconds REAL NOT NULL, qa_seconds REAL NOT NULL);
+CREATE TABLE IF NOT EXISTS runs (
+    id INTEGER PRIMARY KEY, started REAL NOT NULL, ended REAL NOT NULL, kind TEXT NOT NULL, state TEXT NOT NULL,
+    timings TEXT NOT NULL
+);
 """
 
 
@@ -72,6 +77,8 @@ class Take:
     asr: str | None
     takes: int
     synth_seconds: float
+    tts_seconds: float | None = None  # waiting for the engine, all takes (None: made before stage timings)
+    qa_seconds: float | None = None  # speech recognition, all takes (table take_stages)
 
 
 class Journal:
@@ -164,13 +171,33 @@ class Journal:
         return [c for c in self.chunks() if c.key not in done or not self._has_audio(c.key)]
 
     def record(self, take: Take) -> None:
-        self.db.execute("INSERT OR REPLACE INTO takes VALUES (?, ?, ?, ?, ?, ?, ?)",
-                        (take.key, take.duration, take.score, take.asr, take.takes, take.synth_seconds, time.time()))
+        row = (take.key, take.duration, take.score, take.asr, take.takes, take.synth_seconds, time.time())
+        if take.tts_seconds is None:
+            self.db.execute("INSERT OR REPLACE INTO takes VALUES (?, ?, ?, ?, ?, ?, ?)", row)
+            return
+        with self.db:  # one commit (one sync) for both rows
+            self.db.execute("BEGIN")
+            self.db.execute("INSERT OR REPLACE INTO takes VALUES (?, ?, ?, ?, ?, ?, ?)", row)
+            # a table of its own: a journal stays readable by an older Folivox
+            self.db.execute("INSERT OR REPLACE INTO take_stages VALUES (?, ?, ?)",
+                            (take.key, take.tts_seconds, take.qa_seconds or 0.0))
 
     def take(self, key: str) -> Take | None:
-        row = self.db.execute("SELECT key, duration, score, asr, takes, synth_seconds FROM takes WHERE key = ?",
+        row = self.db.execute("SELECT t.key, duration, score, asr, takes, synth_seconds, tts_seconds, qa_seconds "
+                              "FROM takes t LEFT JOIN take_stages s ON s.key = t.key WHERE t.key = ?",
                               (key,)).fetchone()
         return Take(*row) if row else None
+
+    # -- runs: where each render's time went (see folivox.timing)
+    def add_run(self, started: float, kind: str, state: str, timings: dict) -> None:
+        self.db.execute("INSERT INTO runs (started, ended, kind, state, timings) VALUES (?, ?, ?, ?, ?)",
+                        (started, time.time(), kind, state, json.dumps(timings, ensure_ascii=False)))
+
+    def runs(self, limit: int = 20) -> list[dict]:
+        """The latest runs first: ``{started, ended, kind, state, timings}``."""
+        rows = self.db.execute("SELECT started, ended, kind, state, timings FROM runs ORDER BY id DESC LIMIT ?",
+                               (limit,))
+        return [{"started": s, "ended": e, "kind": k, "state": st, "timings": json.loads(t)} for s, e, k, st, t in rows]
 
     def stats(self) -> dict:
         total_chars = done_chars = 0

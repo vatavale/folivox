@@ -10,6 +10,14 @@ def ok(book, opts, events):
     return opts.output
 
 
+def timed(book, opts, events):
+    """Reports its stage timings as a render does, stamped with when it started."""
+    import time
+
+    events.timings({"v": 1, "wall": 0.0, "stages": {"synth": 0.0}, "idle": 0.0, "started": time.time()})
+    return opts.output
+
+
 def fail(book, opts, events):
     raise RuntimeError("no voice")
 

@@ -26,6 +26,7 @@ import tempfile
 from dataclasses import asdict
 from pathlib import Path
 
+from folivox import timing
 from folivox.audio.assemble import COVER_ARGS, BookMeta, ChapterAudio, grouping, run, safe_name
 from folivox.pipeline import COMMENT_LIMIT
 
@@ -82,7 +83,8 @@ class Outbox:
             return
         try:
             self.folder.mkdir(parents=True, exist_ok=True)
-            self._encode(n, chapter, self.folder / name)
+            with timing.stage("encode"):
+                self._encode(n, chapter, self.folder / name)
         except (OSError, RuntimeError) as e:  # ffmpeg failed, or the disk is full: the render goes on without it
             if old:  # the file there is the chapter before this render changed it: not to be delivered as this one
                 self._withdraw(n)

@@ -13,6 +13,7 @@ from pathlib import Path
 
 import numpy as np
 
+from folivox import timing
 from folivox.audio import postprocess, save
 from folivox.audio.assemble import BookMeta, ChapterAudio, build_chapter, write_m4b, write_mp3s
 from folivox.book import Book, Chapter
@@ -133,6 +134,10 @@ class Events:
 
     def spend(self, chars: int, usd: float | None, cap: float | None) -> None:
         """Cloud engines: characters sent so far in this run and the approximate spend."""
+
+    def timings(self, summary: dict) -> None:
+        """Where the run's time went (:meth:`folivox.timing.Timings.summary`), once, as it ends (also when it fails or
+        is stopped)."""
 
 
 def parse_selection(spec: str | None, count: int) -> list[int]:
@@ -434,28 +439,34 @@ def _best_take(prefetch, asr, opts: RenderOptions, key: str, text: str, source: 
         kept["words"] = None
     words = None
     for attempt in range(takes):
+        a0 = time.perf_counter()
         events.step("synth", attempt + 1, takes)
         if attempt:  # a retake of a cloud fragment is billed: stop cleanly instead of overspending
             _check_cap(prefetch.engine, len(text))
         extra = {"voice": voice} if voice is not None else {}  # a speaker with a voice of their own
         if fragment_lang:
             extra["lang"] = fragment_lang
-        syn = prefetch.synthesize(key, text, _seed(key, attempt), speed=opts.speed, **extra)
-        audio = postprocess(syn.audio, syn.sample_rate)
+        with timing.stage("synth"):
+            syn = prefetch.synthesize(key, text, _seed(key, attempt), speed=opts.speed, **extra)
+        with timing.stage("post"):
+            audio = postprocess(syn.audio, syn.sample_rate)
         dur = len(audio) / syn.sample_rate
         sc = hyp = None
         if asr is not None:
             events.step("qa", attempt + 1, takes)
             try:
                 spoken = {"language": fragment_lang} if fragment_lang else {}
-                if timed is not None and dur > 0.05:
-                    hyp, words = timed(audio, syn.sample_rate, **spoken)
-                else:
-                    hyp = asr.transcribe(audio, syn.sample_rate, **spoken) if dur > 0.05 else ""
-                sc = score(source, hyp, dur, lang, level, must)
+                with timing.stage("qa"):
+                    if timed is not None and dur > 0.05:
+                        hyp, words = timed(audio, syn.sample_rate, **spoken)
+                    else:
+                        hyp = asr.transcribe(audio, syn.sample_rate, **spoken) if dur > 0.05 else ""
+                    sc = score(source, hyp, dur, lang, level, must)
             except Exception as e:  # noqa: BLE001 — a failed check must not lose an hour of synthesis
                 events.warning(f"Speech recognition failed for one fragment ({e}); keeping it unchecked")
                 hyp = sc = None
+        if attempt:
+            timing.retake(time.perf_counter() - a0)
         attempts.append(sc)
         if best is None or (sc is not None and sc < best[0]):
             best = (sc if sc is not None else 0.0, audio, hyp)
@@ -608,6 +619,8 @@ def synthesize_pending(journal: Journal, engine, voice, asr, opts: RenderOptions
                 prefetch.submit(nxt.key, nxt.text, _seed(nxt.key, 0), (voices or {}).get(nxt.speaker), nxt.lang)
             events.chunk_started(chunk)
             kept: dict = {}
+            tm = timing.current()
+            before = (tm.total("synth") + tm.total("post"), tm.total("qa")) if tm is not None else None
             sc, audio, hyp, attempts = _best_take(prefetch, asr, opts, chunk.key, chunk.text, chunk.source,
                                                   events=events, voice=(voices or {}).get(chunk.speaker),
                                                   fragment_lang=chunk.lang, kept=kept)
@@ -617,12 +630,18 @@ def synthesize_pending(journal: Journal, engine, voice, asr, opts: RenderOptions
                 # never counts as done: re-synthesised (and billed) on every resume, its chapter never assembled
                 audio = np.zeros(max(1, int(sr * 0.05)), np.float32)
             dur = len(audio) / sr
-            save(journal.audio_path(chunk.key), audio, sr)
-            now = time.time()
-            # wall time since the previous fragment: with prefetching, stage times overlap
-            take = Take(chunk.key, dur, sc if asr is not None else None, hyp, len(attempts), now - clock)
-            clock = now
-            journal.record(take)
+            stages = None
+            if before is not None:
+                stages = (tm.total("synth") + tm.total("post") - before[0], tm.total("qa") - before[1])
+                tm.fragment(*stages, dur, len(attempts))
+            with timing.stage("save"):
+                save(journal.audio_path(chunk.key), audio, sr)
+                now = time.time()
+                # wall time since the previous fragment: with prefetching, stage times overlap
+                take = Take(chunk.key, dur, sc if asr is not None else None, hyp, len(attempts), now - clock,
+                            *(stages or (None, None)))
+                clock = now
+                journal.record(take)
             _listen(asr, opts, chunk, audio, sr, kept.get("words"), events, checkers)
             events.chunk_done(chunk, take, attempts)
             for ci in sorted(waiting):
@@ -762,7 +781,8 @@ def chapter_audio(journal: Journal, ci: int, title: str, sample_rate: int,
         dur = journal.meta(f"chapter_dur_{ci}")
     else:
         events.stage("chapter", f"Building chapter {ci + 1}: {title}")
-        dur = build_chapter([(journal.audio_path(c.key), c.pause) for c in chunks], path, sample_rate)
+        with timing.stage("loudness"):
+            dur = build_chapter([(journal.audio_path(c.key), c.pause) for c in chunks], path, sample_rate)
         journal.set_meta(**{f"chapter_sig_{ci}": sig, f"chapter_dur_{ci}": dur})
     # chapter marks follow the file as written (older journals stored the pre-loudnorm length)
     return ChapterAudio(title, path, _measured(path, dur)), sig
@@ -797,13 +817,15 @@ def assemble(journal: Journal, book: Book, opts: RenderOptions, sample_rate: int
         raise RuntimeError("Nothing to assemble: no chapter is fully rendered")
     meta, cover = book_meta(book, opts), book_cover(book, opts)
     events.stage("encode", "Encoding {fmt}".format(fmt="MP3" if opts.mp3 else "M4B"))
-    if opts.mp3:
-        out_dir = opts.output if opts.output.suffix == "" else opts.output.with_suffix("")
-        write_mp3s(built, out_dir, meta, cover)
-    else:
-        write_m4b(built, opts.output, meta, cover, opts.bitrate)
+    with timing.stage("mux"):
+        if opts.mp3:
+            out_dir = opts.output if opts.output.suffix == "" else opts.output.with_suffix("")
+            write_mp3s(built, out_dir, meta, cover)
+        else:
+            write_m4b(built, opts.output, meta, cover, opts.bitrate)
     if outbox is not None:  # only once the whole book is written beside it
-        outbox.finish(published)
+        with timing.stage("deliver"):
+            outbox.finish(published)
     return out_dir if opts.mp3 else opts.output
 
 
@@ -964,19 +986,57 @@ def _release_speaker_voices(engine, made: list, opts: RenderOptions, journal: Jo
 
 
 def render(book: Book, opts: RenderOptions, events: Events | None = None) -> Path:
+    """Render the book (see :func:`_render`), timing its stages: the summary goes to ``events.timings`` and to the
+    journal's runs, whether the render finishes, fails or is stopped."""
+    events = events or Events()
+    with timing.run() as tm:
+        state = "error"
+        try:
+            result = _render(book, opts, events)
+            state = "done"
+            return result
+        except (Cancelled, KeyboardInterrupt):
+            state = "cancelled"
+            raise
+        finally:
+            tm.stop()
+            _keep_timings(tm, opts, state, events)
+
+
+def _keep_timings(tm: timing.Timings, opts: RenderOptions, state: str, events: Events) -> None:
+    """The run's timings into its journal (when it got one) and to the caller; a failure here never fails a render."""
+    import sqlite3
+
+    summary = {**tm.summary(), "started": round(tm.started, 3)}
+    try:
+        if (opts.resolved_work_dir() / "journal.sqlite").exists():
+            journal = Journal(opts.resolved_work_dir())
+            try:
+                journal.add_run(tm.started, "preview" if opts.preview else "render", state, summary)
+            finally:
+                journal.close()
+    except (OSError, sqlite3.Error):
+        pass
+    try:
+        events.timings(summary)
+    except Exception:  # noqa: BLE001 — bookkeeping
+        pass
+
+
+def _render(book: Book, opts: RenderOptions, events: Events) -> Path:
+    from folivox import lang as languages
     from folivox.qa.asr import ASR_PROVIDERS
     from folivox.tts import ENGINES
     from folivox.tts.voice import load_voice
 
-    events = events or Events()
-    from folivox import lang as languages
-
     opts.lang = languages.get(opts.lang or book.lang or "ru").code
-    preflight(opts, events)
-    journal = Journal(opts.resolved_work_dir())
+    with timing.stage("setup"):
+        preflight(opts, events)
+        journal = Journal(opts.resolved_work_dir())
     voice, owned, engine = None, False, None
     try:
-        bad = journal.audit()
+        with timing.stage("setup"):
+            bad = journal.audit()
         if bad:
             events.warning(f"{len(bad)} saved fragment(s) were damaged and will be synthesised again")
         cloud = is_cloud(opts.tts)
@@ -998,8 +1058,10 @@ def render(book: Book, opts: RenderOptions, events: Events | None = None) -> Pat
         if opts.qa:
             events.stage("asr", f"Loading speech recognition for QA ({opts.asr})")
             try:
-                asr = ASR_PROVIDERS.create(opts.asr, language=opts.lang,
-                                           **({"device": "cpu"} if opts.device == "cpu" and opts.asr == "auto" else {}))
+                with timing.stage("asr_load"):
+                    asr = ASR_PROVIDERS.create(opts.asr, language=opts.lang,
+                                               **({"device": "cpu"} if opts.device == "cpu" and opts.asr == "auto"
+                                                  else {}))
             except Exception as e:  # noqa: BLE001 — QA is optional; do not block the whole render
                 events.warning(f"Speech recognition could not be loaded ({e}); rendering without the quality check")
                 asr = None
@@ -1015,8 +1077,9 @@ def render(book: Book, opts: RenderOptions, events: Events | None = None) -> Pat
                 events.warning(w)
             events.stage("model", f"{type(engine.gen).label}, model {engine.model}")
         else:
-            voice = load_voice(opts.voice_wav, opts.voice_text,
-                               transcribe=asr.transcribe_file if asr else None)
+            with timing.stage("voice"):
+                voice = load_voice(opts.voice_wav, opts.voice_text,
+                                   transcribe=asr.transcribe_file if asr else None)
             for w in voice.warnings_for(opts.tts):
                 events.warning(w)
         markup = load_markup(book, opts, events)
@@ -1024,7 +1087,8 @@ def render(book: Book, opts: RenderOptions, events: Events | None = None) -> Pat
         if cloud:
             voices, made = cloud_speaker_voices(markup, engine, opts, journal, events)
         else:
-            voices = speaker_voices(markup, voice, asr, opts, events)
+            with timing.stage("voice"):
+                voices = speaker_voices(markup, voice, asr, opts, events)
         if voices and not cloud and is_fish(opts.tts):
             from folivox.tts import fish_check
 
@@ -1034,7 +1098,8 @@ def render(book: Book, opts: RenderOptions, events: Events | None = None) -> Pat
                         from folivox.providers import ProviderError
 
                         raise ProviderError(f"Speaker {sid}: " + fish_check.BUNDLED_VOICES_NOTE)
-        plan(book, opts, journal, voice.id, events, engine, markup, voices)
+        with timing.stage("plan"):
+            plan(book, opts, journal, voice.id, events, engine, markup, voices)
         from folivox.outbox import Outbox
 
         # None when no chapter outbox is set
@@ -1063,12 +1128,13 @@ def render(book: Book, opts: RenderOptions, events: Events | None = None) -> Pat
                     events.stage("model", f"Loading TTS model into memory ({opts.tts})")
                 t0 = time.time()
 
-                with weights.reporting(events.download):
+                with weights.reporting(events.download), timing.stage("model_load"):
                     engine = load_engine(opts, events)
                 start = getattr(engine, "start", None)
                 if start is not None:  # Fish: load the worker's model and warm it up with the book's voice
                     events.stage("model", f"Warming up {engine.build.title} (the first call takes a while)")
-                    start(voice)
+                    with timing.stage("model_load"):
+                        start(voice)
                 events.stage("model", f"Model loaded in {time.time() - t0:.0f} s ({engine.device})")
                 sample_rate = engine.sample_rate
             events.stage("device", f"Device: {device_label(engine)}")
@@ -1093,5 +1159,6 @@ def render(book: Book, opts: RenderOptions, events: Events | None = None) -> Pat
     finally:
         closer = getattr(engine, "close", None)
         if closer is not None:
-            closer()  # a Fish worker holds tens of GB: stop it when the render stops
+            with timing.stage("teardown"):
+                closer()  # a Fish worker holds tens of GB: stop it when the render stops
         journal.close()

@@ -35,6 +35,13 @@ A structured log (one JSON object per line, 1 MB × 5 files, rotated) is written
 macOS `~/Library/Logs/folivox`, Windows `%LOCALAPPDATA%\folivox\Logs`, Linux `~/.local/state/folivox/log`.
 It records versions, engine and options (no secrets, no book text), timings and tracebacks.
 
+Where a render's time went: every render and preview measures its stages (setup, speech recognition load, voice,
+plan, model load, synthesis, post-processing, QA, saving, loudness, chapter outbox encode, m4b/MP3 encode, outbox
+hand-off, teardown) and the idle time no stage covers. `folivox render` prints them as one `Time:` line at the end; a
+studio job logs them as one `job timings` line (with the render process's start-up as `spawn`) and returns them as
+`timings` on `/api/jobs/<id>`. The render's work folder keeps them too: a `runs` table in `journal.sqlite` (one row
+per render or preview, with its state) and a `take_stages` table (each fragment's synthesis and QA seconds).
+
 ## Support bundle
 
 ```bash
