@@ -383,7 +383,11 @@ Below the button the manual tools are always visible:
   bundled voices are marked with `*` and are refused (see [Fish Audio engines](fish-engines.md#voices-of-real-people)).
 - **Expression tags** (a nested disclosure): put the cursor where the effect should happen and click a tag in the list (search by name
   or category). A tag at the very start of a passage is a delivery tag of that passage. Click a tag in the text to
-  remove it. *Use expression tags* is the per-book switch.
+  remove it. *Use expression tags* is the per-book switch. *Suggest tags* proposes tags where the text says how a
+  line is spoken ("whispered", "laughed", "angrily", a word in capitals): free rules for English books, then the
+  automatic markup's model (its model, consent and spending cap; only paragraphs with speech are sent). A
+  suggestion changes nothing until you press *Add*, which makes it a tag; *Dismiss* drops it and it is not suggested
+  again. Suggestions are kept in the markup file beside the tags (`suggestions`, `dismissed`).
 - **Listen**: select a passage (up to 1500 characters, whole paragraphs are read) and press *Listen* in the bar under
   the text, to the right of the speaker chips. It is read with the speakers' voices and tags without touching the
   audiobook. The list next to the button chooses the **engine** to listen with (the local ones; it starts with the
@@ -411,6 +415,6 @@ them. The same operations exist in the console (`folivox markup export` / `impor
 
 The studio keeps the markup per book (`GET/PUT /api/books/{id}/markup`, `GET /api/markup/tags`) and uses it in
 renders and previews (options `use_markup`, `expression_tags`). Automatic markup runs as a background task per
-book: `POST /api/books/{id}/llm/start` (`{"task": "analyse" | "auto", "model", "llm", "chapters",
+book: `POST /api/books/{id}/llm/start` (`{"task": "analyse" | "auto" | "tags", "model", "llm", "chapters",
 "expression_tags", "sample"}`), `GET .../llm/status`, `GET .../llm/estimate?chapter=N` (windows of a run), `POST .../llm/cancel`; models: `POST /api/llm/pull` `{"model"}`, `GET /api/llm/pull` (progress), `POST /api/llm/pull/cancel`, `DELETE /api/llm/models` `{"model"}`; the character list is
 `GET/PUT /api/books/{id}/characters` and the model proposals `GET /api/llm/models`. `GET /api/books/{id}/languages?voice=ID` gives the language shares of the whole book, the letters each speaker reads per language and the languages their voice does not speak; `GET /api/books/{id}/text` lists the stretches found by script in each paragraph (`langs`).

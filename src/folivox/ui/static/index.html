@@ -390,6 +390,8 @@ dialog ul { padding-inline-start:18px; margin:10px 0; } dialog li { margin:6px 0
           <input type="search" id="mk-tagq" style="width:100%;margin-top:6px" placeholder="Search tags" data-i18n-attr="placeholder:mk.tags.search">
           <small class="mute" data-i18n="mk.tags.hint">Put the cursor where the effect should happen, then click a tag.</small>
           <div id="mk-taglist" class="mk-taglist"></div>
+          <div class="row" style="margin-top:6px"><button type="button" id="mk-sg-run" class="chip" data-i18n="mk.sg.run">Suggest tags</button><span id="mk-sg-msg" class="mute"></span></div>
+          <div id="mk-sg" class="mk-review" hidden style="margin-top:6px"></div>
         </details>
       </div>
     </aside>
@@ -928,7 +930,7 @@ function mkSegments(b, text) {
   const c = mkCh(false), blk = (MK.blocks || []).find(x => x.b === b), runs = (blk && blk.langs) || [];  // runs: other-script stretches found by the server
   if (!c && !runs.length) return [{ s: 0, e: text.length, sp: 0, tags: [], span: null, marks: [], lang: "" }];
   const spans = c ? c.spans.filter(x => x.b === b && x.s >= 0 && x.s < x.e && x.e <= text.length).sort((a, z) => a.s - z.s) : [];
-  const marks = c ? c.marks.filter(m => m.b === b && m.at > 0 && m.at < text.length) : [];
+  const marks = c ? c.marks.filter(m => m.b === b && m.at >= 0 && m.at < text.length) : [];
   const cuts = [...new Set([0, text.length, ...spans.flatMap(x => [x.s, x.e]), ...marks.map(m => m.at), ...runs.flatMap(r => [r[0], r[1]])])].sort((a, z) => a - z);
   const out = [];
   for (let i = 0; i + 1 < cuts.length; i++) {
@@ -1093,11 +1095,12 @@ function mkReviewPanel() {
   el.innerHTML = `<b>${esc(t("rv.h", { n: items.length }))}</b><div class="mute" style="margin-top:4px">${esc(t("mk.chapter"))} ${r.ci + 1} · ${esc(mkReviewText(r))}</div>
     <div class="row"><button type="button" class="chip" data-rv="prev" aria-label="Previous">&#8249;</button><span class="mute">${MK.rv + 1}/${items.length}</span><button type="button" class="chip" data-rv="next" aria-label="Next">&#8250;</button><button type="button" class="chip" data-rv="go">${esc(t("rv.go"))}</button><button type="button" class="chip" data-rv="ok">${esc(t("rv.ok"))}</button></div>`;
 }
-async function mkReviewGo() {
-  const r = mkReviewItems()[MK.rv || 0]; if (!r) return;
+async function mkGoTo(r) {  // r: { ci, b } a paragraph of a chapter
+  if (!r) return;
   if (r.ci !== MK.ch) await mkLoadChapter(r.ci);
   const el = $(`#mk-text .mk-b[data-b="${r.b}"]`); if (el) { el.scrollIntoView({ block: "center" }); el.classList.add("flash"); setTimeout(() => el.classList.remove("flash"), 1500); }
 }
+const mkReviewGo = () => mkGoTo(mkReviewItems()[MK.rv || 0]);
 $("#mk-review").addEventListener("click", async (ev) => {
   const b = ev.target.closest("[data-rv]"); if (!b) return; const items = mkReviewItems(), n = items.length;
   if (b.dataset.rv === "ok") {  // the person looked and it is fine: the place leaves the list
@@ -1106,6 +1109,41 @@ $("#mk-review").addEventListener("click", async (ev) => {
   if (b.dataset.rv !== "go") MK.rv = ((MK.rv || 0) + (b.dataset.rv === "next" ? 1 : -1) + n) % n;
   mkReviewPanel(); await mkReviewGo();
 });
+// suggested expression tags (the rules and the markup's model): none is read until a person adds it
+function mkSugItems() {
+  const out = []; if (!MK.data) return out;
+  Object.entries(MK.data.chapters).forEach(([k, c]) => (c.suggestions || []).forEach(s => out.push({ ...s, ci: +k })));
+  return out.sort((a, z) => a.ci - z.ci || a.b - z.b || a.at - z.at);
+}
+function mkSugPanel() {
+  const el = $("#mk-sg"), items = mkSugItems();
+  el.hidden = !items.length; if (!items.length) { el.innerHTML = ""; return; }
+  MK.sg = Math.min(MK.sg || 0, items.length - 1);
+  const s = items[MK.sg];
+  el.innerHTML = `<b>${esc(t("mk.sg.h", { n: items.length }))}</b><div class="mute" style="margin-top:4px">${esc(t("mk.chapter"))} ${s.ci + 1} · [${esc(s.tag)}] ${esc(s.why)}</div>
+    <div class="row"><button type="button" class="chip" data-sg="prev" aria-label="Previous">&#8249;</button><span class="mute">${MK.sg + 1}/${items.length}</span><button type="button" class="chip" data-sg="next" aria-label="Next">&#8250;</button><button type="button" class="chip" data-sg="go">${esc(t("rv.go"))}</button><button type="button" class="chip" data-sg="add">${esc(t("mk.sg.add"))}</button><button type="button" class="chip" data-sg="no">${esc(t("mk.sg.no"))}</button></div>`;
+}
+$("#mk-sg").addEventListener("click", async (ev) => {
+  const b = ev.target.closest("[data-sg]"); if (!b) return; const items = mkSugItems(), n = items.length, s = items[MK.sg || 0];
+  if (b.dataset.sg === "add" || b.dataset.sg === "no") {  // added: a tag of the book; dismissed: not suggested again
+    mkSnap(); const c = MK.data.chapters[String(s.ci)], place = { b: s.b, at: s.at, tag: s.tag };
+    c.suggestions = c.suggestions.filter(x => !(x.b === s.b && x.at === s.at && x.tag === s.tag));
+    if (b.dataset.sg === "add") { c.marks.push(place); c.marks.sort((p, q) => p.b - q.b || p.at - q.at); } else (c.dismissed = c.dismissed || []).push(place);
+    mkRender(); return;
+  }
+  if (b.dataset.sg !== "go") MK.sg = ((MK.sg || 0) + (b.dataset.sg === "next" ? 1 : -1) + n) % n;
+  mkSugPanel(); await mkGoTo(mkSugItems()[MK.sg || 0]);
+});
+$("#mk-sg-run").onclick = async () => {  // the same model, consent and spending cap as the automatic markup
+  if (MK.running || !await mkSave()) return;
+  const msg = $("#mk-sg-msg"); msg.textContent = "";
+  const s = await mkAutoRun("tags", { model: $("#mk-model").value }, {
+    busy: (on) => { $("#mk-sg-run").disabled = on; }, progress: (pct, text) => { msg.textContent = text; },
+    error: (m) => { msg.innerHTML = `<span class="err">${esc(m)}</span>`; } });
+  if (!s) return;
+  await mkReadBack(); await mkLoadChapter(MK.ch); MK.sg = 0;
+  msg.textContent = t("mk.sg.done", { n: (s.stats && s.stats.suggested) || 0 });
+};
 // gender and age of a character as the memory of the book has them; a guess is marked and can be corrected
 const mkBibleChar = (id) => MK.bible && (MK.bible.characters || []).find(c => c.id === id);
 function mkWhoRow(c) {
@@ -1137,6 +1175,7 @@ function mkSpeakers() {
   mkAssignBar();
   mkResultPanel();
   mkReviewPanel();
+  mkSugPanel();
 }
 // the bar under the text: pick a passage, then say who reads it
 // who reads the place of the cursor, or the whole selection (null: nothing picked, or a mix of speakers)
@@ -1487,7 +1526,7 @@ function mkModelHint() {
 }
 $("#mk-model").addEventListener("change", () => { mkModelHint(); mkModelButtons(); mkEtaEditor(); });
 $("#mk-batch").addEventListener("change", () => mkEtaEditor());
-const MK_STAGE = { analyse: "mk.run.read", consolidate: "mk.run.consol", annotate: "mk.run.mark", review: "mk.run.review" };
+const MK_STAGE = { analyse: "mk.run.read", consolidate: "mk.run.consol", annotate: "mk.run.mark", review: "mk.run.review", tags: "mk.sg.running" };
 const mkStageText = (s) => s.state !== "running" ? "" : !s.total ? t("mk.run.start") : t(MK_STAGE[s.stage] || "mk.run.mark", { d: s.done, n: s.total });
 // one run of the whole flow (characters, then speakers); ui = { busy(on), progress(pct, text), error(text) }
 async function mkAutoRun(task, o, ui, attach) {  // attach: the run is already going on in the server (reopened editor)

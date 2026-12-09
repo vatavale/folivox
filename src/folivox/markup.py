@@ -81,6 +81,10 @@ class ChapterMarkup:
     marks: list[Mark] = field(default_factory=list)
     done: bool = False  # the automatic marking went through this chapter (even if it found no speech)
     review: list[dict] = field(default_factory=list)  # places to check: {"b": block, "code": why, ...details}
+    # proposed expression tags, never read until a person accepts one (folivox.tag_suggest):
+    # {"b": block, "at": offset, "tag": tag, "by": "rules" | "model", "why": what led to it}
+    suggestions: list[dict] = field(default_factory=list)
+    dismissed: list[dict] = field(default_factory=list)  # {"b", "at", "tag"} a person turned down
 
 
 @dataclass(frozen=True)
@@ -258,8 +262,11 @@ class Markup:
                                                  "tags": list(s.tags), **({"lang": s.lang} if s.lang else {})}
                                                 for s in c.spans],
                                       "marks": [{"b": m.block, "at": m.at, "tag": m.tag} for m in c.marks],
-                                      "done": c.done, "review": c.review}
-                             for i, c in sorted(self.chapters.items()) if c.spans or c.marks or c.done}}
+                                      "done": c.done, "review": c.review,
+                                      **({"suggestions": c.suggestions} if c.suggestions else {}),
+                                      **({"dismissed": c.dismissed} if c.dismissed else {})}
+                             for i, c in sorted(self.chapters.items())
+                             if c.spans or c.marks or c.done or c.suggestions or c.dismissed}}
 
     @classmethod
     def from_dict(cls, d: dict) -> Markup:
@@ -284,7 +291,9 @@ class Markup:
                     [Mark(int(x["b"]), int(x["at"]), norm_tag(x["tag"])) for x in c.get("marks", [])],
                     bool(c.get("done", False)),
                     [{str(k): (int(v) if k == "b" else str(v)) for k, v in r.items()}
-                     for r in c.get("review", []) if isinstance(r, dict) and "b" in r])
+                     for r in c.get("review", []) if isinstance(r, dict) and "b" in r],
+                    [_tag_place(r, ("by", "why")) for r in c.get("suggestions", []) if _is_place(r)],
+                    [_tag_place(r, ()) for r in c.get("dismissed", []) if _is_place(r)])
             return m
         except (AttributeError, KeyError, TypeError, ValueError) as e:  # AttributeError: a list where a dict goes
             if isinstance(e, MarkupError):
@@ -303,6 +312,15 @@ class Markup:
             return cls.from_dict(json.loads(Path(path).read_text(encoding="utf-8")))
         except json.JSONDecodeError as e:
             raise MarkupError(f"{path}: not valid JSON ({e})") from None
+
+
+def _is_place(r: object) -> bool:
+    return isinstance(r, dict) and {"b", "at", "tag"} <= set(r)
+
+
+def _tag_place(r: dict, extra: tuple[str, ...]) -> dict:
+    return {"b": int(r["b"]), "at": int(r["at"]), "tag": norm_tag(str(r["tag"])),
+            **{k: str(r.get(k, "")) for k in extra}}
 
 
 def slice_markup(markup: Markup, chapter: int, first: int, last: int) -> Markup:
@@ -370,6 +388,9 @@ def bind(markup: Markup, chapters: list) -> tuple[Markup, list[str]]:
             else:
                 problems.append(f"Chapter {idx + 1}, block {m.block}: the tag [{m.tag}] was dropped (bad position)")
         clean.review = [r for r in cm.review if 0 <= r.get("b", -1) < len(ch.blocks)]
+        clean.suggestions = [r for r in cm.suggestions if 0 <= r["b"] < len(ch.blocks)
+                             and 0 <= r["at"] < len(ch.blocks[r["b"]].text)]
+        clean.dismissed = list(cm.dismissed)
         out.chapters[idx] = clean
     return out, problems
 
