@@ -369,8 +369,8 @@ def aac_encodes(monkeypatch):
     encodes = []
     for module in (assemble, box):
         real = module.run
-        monkeypatch.setattr(module, "run", lambda args, real=real: (encodes.append(Path(args[-1]).name)
-                                                                   if "aac" in args else None, real(args))[1])
+        monkeypatch.setattr(module, "run", lambda args, *a, real=real, **kw: (
+            encodes.append(Path(args[-1]).name) if "aac" in args else None, real(args, *a, **kw))[1])
     return encodes
 
 

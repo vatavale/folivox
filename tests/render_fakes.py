@@ -55,7 +55,7 @@ def native(book, opts, events):
     from folivox.tts import native
     from folivox.tts.voice import Voice
 
-    native.reference_wav = lambda voice: voice.wav  # no ffmpeg: the test's reference is a WAV already
+    native.reference_wav = lambda voice, rate=None: voice.wav  # no ffmpeg: the test's reference is a WAV already
     events.stage("load", "Loading")
     eng = native.NativeCosyVoiceEngine()
     try:
