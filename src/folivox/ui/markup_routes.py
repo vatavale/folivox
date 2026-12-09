@@ -322,8 +322,8 @@ def routes(api_error, state, services: dict) -> list[Route]:
         if not isinstance(body, dict):
             raise api_error("Expected a JSON object")
         what = body.get("task")
-        if what not in ("analyse", "auto", "prompts", "preview", "best"):
-            raise api_error("task must be analyse, auto, prompts, preview or best")
+        if what not in ("analyse", "auto", "prompts", "preview", "best", "tags"):
+            raise api_error("task must be analyse, auto, prompts, preview, best or tags")
         t = task_of(bid)
         if t.state == "running":
             raise api_error("The language model is already working on this book", 409)
@@ -424,9 +424,39 @@ def routes(api_error, state, services: dict) -> list[Route]:
                 cache.close()
                 unload(t)
 
+        def work_tags() -> None:
+            """Expression tags suggested by the rules (English, free) and by the markup's own model: kept as
+            suggestions, never read until a person accepts one."""
+            from folivox import tag_suggest as ts
+
+            cache = ml.Cache(cp)
+            runner = ml.Runner(llm, model, cache, cancelled=t.cancel.is_set, budget=budget)
+            try:
+                markup = mk.Markup.load(mp) if mp.is_file() else mk.Markup(depth=depth)
+                found = [s for s in ts.by_rules(chapters, book.lang)
+                         if chapter_filter is None or s.chapter in chapter_filter]
+                found += ts.with_model(chapters, book.lang, runner, chapter_filter,
+                                       progress=lambda d, n: progress("tags", d, n, ""), cancelled=t.cancel.is_set)
+                texts = {(s.chapter, s.block): chapters[s.chapter].blocks[s.block].text for s in found}
+                n = ts.add(markup, found, texts)
+                mk.stamp(markup, chapters)
+                markup.save(mp)
+                t.stats = {"suggested": n}
+                t.state = "cancelled" if t.cancel.is_set() else "done"
+                t.message = f"{n} expression tags suggested"
+            except ml.CostCapReached as e:
+                t.state, t.reason, t.message = "cancelled", "cost_cap", str(e)
+            except Exception as e:  # noqa: BLE001 — shown to the user
+                t.state, t.message = "error", str(e)
+            finally:
+                cache.close()
+                unload(t)
+
         def work() -> None:
             if what == "prompts":
                 return work_prompts()
+            if what == "tags":
+                return work_tags()
             if what in ("preview", "best"):
                 return work_mode()
             cache = ml.Cache(cp)
