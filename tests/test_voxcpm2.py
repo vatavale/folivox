@@ -49,10 +49,12 @@ def installed(tmp_path, monkeypatch, *declared: str):
     model = ns.weights_dir() / MODEL
     model.parent.mkdir(parents=True, exist_ok=True)
     model.touch()
-    if sys.platform == "win32":  # NTFS allocates the whole length unless the file is marked sparse first
-        subprocess.run(["fsutil", "sparse", "setflag", str(model)], check=True, capture_output=True)
-    with model.open("r+b") as f:  # sparse, at the pinned size
-        f.truncate(MODEL_SIZE)
+    if sys.platform == "win32":  # Python extends a file there by writing zeros; a sparse file and SetEndOfFile do not
+        for args in (("sparse", "setflag", str(model)), ("file", "seteof", str(model), str(MODEL_SIZE))):
+            subprocess.run(["fsutil", *args], check=True, capture_output=True)
+    else:
+        with model.open("r+b") as f:  # sparse, at the pinned size
+            f.truncate(MODEL_SIZE)
     return server
 
 

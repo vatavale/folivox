@@ -926,10 +926,12 @@ def test_drama3_layers_leave_room_for_the_quality_check(tmp_path, monkeypatch):
     assert ns.drama3_residents_gb(6.0) == 0 and ns.drama3_residents_gb(None) == 0
     gguf = tmp_path / "d.gguf"
     gguf.touch()
-    if sys.platform == "win32":  # NTFS allocates the whole length unless the file is marked sparse first
-        subprocess.run(["fsutil", "sparse", "setflag", str(gguf)], check=True, capture_output=True)
-    with gguf.open("r+b") as f:
-        f.truncate(q3)  # sparse: only its size is read
+    if sys.platform == "win32":  # Python extends a file there by writing zeros; a sparse file and SetEndOfFile do not
+        for args in (("sparse", "setflag", str(gguf)), ("file", "seteof", str(gguf), str(q3))):
+            subprocess.run(["fsutil", *args], check=True, capture_output=True)
+    else:
+        with gguf.open("r+b") as f:  # sparse: only its size is read
+            f.truncate(q3)
     monkeypatch.setattr(ns, "nvidia_memory_gb", lambda index=None: 12.0)
     assert ns.drama3_options(gguf, "cuda", 0) == (("fish_drama3.cpu_expert_layers", 31),)
 
