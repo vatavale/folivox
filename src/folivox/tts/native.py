@@ -126,8 +126,12 @@ class Server:
             out.close()
         try:
             self._wait_ready()
-        except BaseException:
+        except BaseException as e:
             self.stop()  # reap a crashed or half-loaded server and remove its temporary folder
+            if isinstance(e, NativeError) and sp.backend == "cuda":  # a CUDA start that failed: test CUDA again
+                from folivox import gpu
+
+                gpu.selftest_failed()
             raise
 
     def _wait_ready(self) -> None:

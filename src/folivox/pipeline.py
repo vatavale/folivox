@@ -656,6 +656,10 @@ def load_engine(opts: RenderOptions, events: Events):
             raise
         except Exception as e:  # noqa: BLE001
             last = e
+            if device != "cpu":  # a GPU that failed to load the model: the next render runs the CUDA self-test again
+                from folivox import gpu
+
+                gpu.selftest_failed()
             if i + 1 < len(devices):
                 events.warning(f"Could not load the model on {device} ({e}); retrying on the CPU (slower)")
     raise RuntimeError(f"Could not load the {opts.tts} model: {last}. If the weights are damaged, delete the "
