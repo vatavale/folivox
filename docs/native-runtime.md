@@ -100,7 +100,7 @@ container there; use the default PyTorch engine, which does use CUDA.
 `folivox runtime build-help [macos|linux-cuda|linux-vulkan|windows-cuda|windows-vulkan|amd-hip]` prints this from the
 catalog (`src/folivox/tts/native_catalog.json`, section `sources`):
 
-* engine: <https://github.com/0xShug0/audio.cpp> (release `v0.9.4`, Apache-2.0); prebuilt archives are listed above
+* engine: <https://github.com/0xShug0/audio.cpp> (release `v0.9.8`, Apache-2.0); prebuilt archives are listed above
 * models: <https://huggingface.co/audio-cpp/audio.cpp-gguf> (CosyVoice 3, Fish S2 Pro); every model keeps its own licence
 * Drama 3: in the release binaries since v0.9.4; weights are in `Jmica/Drama-3-GGUF` (the V2 checkpoint, pinned
   commit and sha256 in the catalog). On an NVIDIA card smaller than the file, Folivox keeps part of the 40 expert
