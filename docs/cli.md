@@ -24,6 +24,7 @@ longer explanations (`voices`, `providers`, `config`, `languages`, `resuming`, `
 | | `--voice-text` | `.txt` next to the sample, else Whisper | transcript of the voice sample |
 | | `--speed` | 1.0 | speaking rate |
 | Text | `--max-chars` | 300 (online engines: their own, 2000 for Gemini, OpenAI and ElevenLabs) | longest fragment sent to the model at once; above 300 on an online engine, neighbouring paragraphs share one request |
+| | `--join-paragraphs` | off | local engines: neighbouring paragraphs share one fragment up to `--max-chars`; fewer requests (each costs CosyVoice 3 about 0.4 s whatever its length), but the voice model, not Folivox, times the pause between them |
 | | `--stress` | `yo` | `none`, `yo` (restore ё), `all` (acute stress marks, experimental) |
 | Quality control | `--qa` / `--no-qa` | on | check each fragment with speech recognition (faster without) |
 | | `--takes` | 3 | max takes per fragment when QA finds a mismatch |
