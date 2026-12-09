@@ -251,7 +251,8 @@ def test_a_local_engine_joins_paragraphs_only_when_asked(tmp_path):
     from folivox.book import Block, BlockKind, Book, Section
     from folivox.pipeline import Events, RenderOptions, plan
 
-    paragraphs = ("The wind rose in the night.", "By morning the boats were gone.", "Nobody in the village slept again.")
+    paragraphs = ("The wind rose in the night.", "By morning the boats were gone.",
+                  "Nobody in the village slept again.")
     book = Book(title="T", lang="en",
                 sections=[Section(title="One", blocks=[Block(BlockKind.PARAGRAPH, t) for t in paragraphs])])
 
