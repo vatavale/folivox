@@ -1,10 +1,10 @@
 """A stand-in for ``audiocpp_server`` (audio.cpp): run as ``python native_fakes.py --config server.json``.
 
 Serves ``/health``, ``/v1/models`` and ``/v1/audio/speech`` (a sine tone, 0.05 s per character). Behaviour through
-environment variables: FAKE_LOG (file that gets one JSON line per request), FAKE_MODE = ok | crash_once | hang | error,
-FAKE_MARK (a file that remembers that the crash already happened), FAKE_TERM_MARK (a file written when the server
-gets SIGTERM, which audio.cpp handles as a graceful stop), FAKE_CONFIG_LOG (file that gets the server's config, one JSON
-line per start).
+environment variables: FAKE_LOG (file that gets one JSON line per request, with the server's pid and port),
+FAKE_MODE = ok | crash_once | hang | error, FAKE_MARK (a file that remembers that the crash already happened),
+FAKE_TERM_MARK (a file written when the server gets SIGTERM, which audio.cpp handles as a graceful stop),
+FAKE_CONFIG_LOG (file that gets the server's config, one JSON line per start).
 """
 
 import io
@@ -50,7 +50,7 @@ class H(BaseHTTPRequestHandler):
         body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         if os.environ.get("FAKE_LOG"):
             with open(os.environ["FAKE_LOG"], "a", encoding="utf-8") as f:
-                f.write(json.dumps({"pid": os.getpid(), **body}) + "\n")
+                f.write(json.dumps({"pid": os.getpid(), "port": self.server.server_port, **body}) + "\n")
         mode, mark = os.environ.get("FAKE_MODE", "ok"), os.environ.get("FAKE_MARK", "")
         if mode == "crash_once" and mark and not os.path.exists(mark):
             open(mark, "w").close()

@@ -3,16 +3,19 @@
 One server per (engine build, model, backend, weight type) is shared by all renders and previews of this process and
 stopped after a few idle minutes (loading takes seconds to tens of seconds, so a process per fragment would waste
 most of the time). A crashed server is restarted once and the fragment is repeated; a stuck one is killed.
+A studio's render process borrows its server from the studio instead (:func:`borrow_from`): it stays warm between jobs.
 The server listens on 127.0.0.1 only; any program on this computer can reach that port while it runs.
 """
 
 from __future__ import annotations
 
 import atexit
+import contextlib
 import io
 import json
 import os
 import shutil
+import signal
 import socket
 import subprocess
 import tempfile
@@ -21,6 +24,7 @@ import time
 import urllib.error
 import urllib.request
 import wave
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -86,6 +90,7 @@ class Server:
         self.users = 0
         self.timer: threading.Timer | None = None
         self.lock = threading.Lock()  # one request at a time: the server serialises them anyway
+        self.lent_pid: int | None = None  # a server another process started and stops (see borrow_from)
 
     def session_options(self) -> dict:
         """CosyVoice converts its weights to ``weight_type`` while loading; the Fish models run as published."""
@@ -94,6 +99,7 @@ class Server:
 
     # -- life cycle
     def start(self) -> None:
+        self.lent_pid = None  # a borrowed server that went away is replaced by one of this process's own
         sp = self.spec
         threads = sp.threads or env_threads()  # an engine's own count (CosyVoice's --threads) wins
         self.port = free_port()
@@ -148,6 +154,12 @@ class Server:
         raise NativeError("The native engine did not finish loading in time. " + self.log_tail())
 
     def alive(self) -> bool:
+        if self.lent_pid is not None:  # not our child: it is alive while it answers
+            try:
+                with urllib.request.urlopen(f"http://127.0.0.1:{self.port}/v1/models", timeout=5):  # noqa: S310
+                    return True
+            except (OSError, ValueError):
+                return False
         return self.proc is not None and self.proc.poll() is None
 
     def _exited_soon(self, grace: float = 2.0) -> bool:
@@ -158,6 +170,9 @@ class Server:
             return False
 
     def stop(self) -> None:
+        if self.lent_pid is not None:  # the lender stops it; this process only forgets it
+            self.lent_pid, self.port = None, 0
+            return
         p, self.proc = self.proc, None
         if p is not None and p.poll() is None:
             # A hard stop, never SIGTERM: on SIGTERM audio.cpp leaves its accept loop and frees the loaded model while
@@ -200,6 +215,9 @@ class Server:
                 raise NativeError(f"The native engine refused the request ({e.code}): "
                                   f"{e.read()[:400].decode('utf-8', 'replace')}") from None
             except TimeoutError:
+                if self.lent_pid is not None:  # stuck: killed as our own would be; the lender starts a fresh one
+                    with contextlib.suppress(OSError):
+                        os.kill(self.lent_pid, getattr(signal, "SIGKILL", signal.SIGTERM))
                 self.stop()  # a stuck generation: the next call starts a fresh server
                 raise SynthTimeout(f"The native engine did not answer in {timeout:.0f} s and was stopped. Progress "
                                    "is saved: run the same command again to continue.") from None
@@ -236,6 +254,16 @@ def decode_wav(data: bytes) -> tuple[np.ndarray, int]:
 
 _lock = threading.RLock()
 _servers: dict[Spec, Server] = {}
+_lender: Callable[[Spec], tuple[int, int] | None] | None = None
+
+
+def borrow_from(lender: Callable[[Spec], tuple[int, int] | None]) -> None:
+    """Ask ``lender`` for a server instead of starting one: it returns the port and process id of a running server for
+    the spec, or None. The studio lends its render processes the servers it keeps warm between jobs. A borrowed server
+    is never stopped here (a stuck one is killed); if it goes away, this process starts its own under the usual
+    restart-once rule."""
+    global _lender
+    _lender = lender
 
 
 def acquire(spec: Spec) -> Server:
@@ -250,7 +278,11 @@ def acquire(spec: Spec) -> Server:
     try:
         with s.lock:
             if not s.alive():
-                s.start()
+                lent = _lender(spec) if _lender is not None else None
+                if lent is not None:
+                    s.port, s.lent_pid = lent
+                else:
+                    s.start()
     except BaseException:
         release(s, idle=0)
         raise
@@ -277,6 +309,20 @@ def _idle_stop(s: Server) -> None:
         if s.users == 0:
             _servers.pop(s.spec, None)
             s.stop()
+
+
+def stop_idle(keep: Spec | None = None) -> None:
+    """Stop every server nobody uses now, except the one for ``keep``, instead of waiting for their idle timers: a
+    warm server must not hold memory the next job needs."""
+    with _lock:
+        idle = [s for s in _servers.values() if s.users == 0 and s.spec != keep]
+        for s in idle:
+            if s.timer:
+                s.timer.cancel()
+                s.timer = None
+            _servers.pop(s.spec, None)
+    for s in idle:  # stopping waits for the process: outside the lock, which every acquire and release takes
+        s.stop()
 
 
 def shutdown_all() -> None:

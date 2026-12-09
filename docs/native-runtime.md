@@ -35,10 +35,13 @@ switch. `--device` is a PyTorch setting; the native engine picks its own GPU.
 Folivox starts one `audiocpp_server` on `127.0.0.1` (a free port, no UI, one model loaded), sends it one HTTP request
 per fragment and reads the WAV back. A process per fragment would pay loading time (about 13 s on a Mac: GPU kernel
 compilation plus the weights) every time, so the server is kept: it is shared by renders and previews and stopped after
-5 idle minutes (`FOLIVOX_NATIVE_IDLE` seconds) or when Folivox exits. A crashed server is restarted once and the
-fragment repeated; a stuck one is killed after the usual per-fragment limit and the render can be resumed. The server
-log is `native/logs/audiocpp_server.log` in the Folivox data folder (it goes into `folivox doctor --bundle`).
-While it runs, any program on this computer can reach its port.
+5 idle minutes (`FOLIVOX_NATIVE_IDLE` seconds) or when Folivox exits. In the studio, where each preview and render runs
+in a process of its own, the studio starts the server and lends it to that process, so it stays warm between jobs: the
+next preview or render with the same reader starts without loading the model. A job with another reader (another engine,
+PyTorch, an online one) stops it first, and `FOLIVOX_NATIVE_IDLE=0` stops it when each job ends. A crashed server is
+restarted once and the fragment repeated; a stuck one is killed after the usual per-fragment limit and the render can be
+resumed. The server log is `native/logs/audiocpp_server.log` in the Folivox data folder (it goes into `folivox doctor
+--bundle`). While it runs, any program on this computer can reach its port.
 
 The reference voice is converted to a mono 24 kHz WAV (audio.cpp reads WAV only). Reading speed is applied after
 synthesis (ffmpeg `atempo`), because the native model has no speed option. `--llm` is ignored: there is one
