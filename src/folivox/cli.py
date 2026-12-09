@@ -193,6 +193,11 @@ class RichEvents(Events):
     def warning(self, message):
         console.log(f"[yellow]⚠ {message}[/]")
 
+    def timings(self, summary):
+        from folivox import timing
+
+        console.log(f"[dim]Time: {timing.line(summary)}[/]")
+
     def plan(self, total_chars, done_chars, total_chunks, pending_chunks):
         console.log(f"Fragments: {num(total_chunks)}, left {num(pending_chunks)}; "
                     f"text {num(total_chars)} chars (done {num(done_chars)})")

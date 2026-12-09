@@ -73,6 +73,9 @@ class UIEvents(Events):
     def chapter_built(self, index, title, duration):
         self.job.emit("chapter", index=index + 1, title=title, duration=duration)
 
+    def timings(self, summary):
+        self.job.emit("timings", **summary)
+
 
 class Job:
     def __init__(self, kind: str, book_id: str, opts: RenderOptions):
@@ -86,11 +89,24 @@ class Job:
         self.cond = threading.Condition()
         self.cancel_requested = threading.Event()
         self.proc = None  # the render child process while it runs
+        self.timings: dict | None = None  # where the render's time went (folivox.timing), as it reported it
+        self.spawn: float | None = None  # seconds from starting the render process to the render's first line
 
     def emit(self, type_: str, **data) -> None:
         with self.cond:
+            if type_ == "timings":
+                self.timings = data
             self.events.append({"type": type_, "t": time.time(), **data})
             self.cond.notify_all()
+
+    def breakdown(self) -> dict | None:
+        """The render's stage timings with the process start; None before the render reports them."""
+        if self.timings is None:
+            return None
+        out = {k: v for k, v in self.timings.items() if k != "started"}
+        if self.spawn is not None:
+            out["spawn"] = round(self.spawn, 3)
+        return out
 
     def finish(self, state: str, type_: str, **data) -> None:
         """Set the final state and record the closing event atomically."""
@@ -110,7 +126,7 @@ class Job:
     def summary(self) -> dict:
         return {"id": self.id, "kind": self.kind, "book_id": self.book_id, "state": self.state,
                 "result": self.result, "error": self.error, "done_chars": self.done_chars,
-                "total_chars": self.total_chars}
+                "total_chars": self.total_chars, "timings": self.breakdown()}
 
 
 class JobManager:
@@ -194,6 +210,8 @@ class JobManager:
                 break  # every message sent before the child died has been read
             kind, type_, data = msg
             if kind == "event":
+                if type_ == "timings" and data.get("started"):
+                    job.spawn = max(0.0, data["started"] - t0)
                 if type_ == "plan":
                     job.total_chars, job.done_chars = data["total_chars"], data["done_chars"]
                 elif type_ == "progress":
@@ -207,6 +225,7 @@ class JobManager:
             proc.terminate()
             proc.join(timeout=5)
         secs = round(time.time() - t0, 1)
+        _log_timings(job)
         if final is None:
             code = proc.exitcode
             tail = _tail(log)
@@ -255,6 +274,7 @@ class JobManager:
             diag.event("job failed", level=40, exc_info=True, job=job.id, error=job.error)
             job.finish("error", "error", message=job.error)
         finally:
+            _log_timings(job)
             from folivox import memory
 
             memory.release()  # a paused studio should not keep the models (~20 GB) in memory
@@ -325,6 +345,16 @@ class _ChildJob:
 
     def emit(self, type_: str, **data) -> None:
         self._events.put(("event", type_, data))
+
+
+def _log_timings(job: Job) -> None:
+    """One line per job in the studio's log: where its time went."""
+    summary = job.breakdown()
+    if summary is None:
+        return
+    from folivox import diag, timing
+
+    diag.event("job timings", job=job.id, kind=job.kind, summary=timing.line(summary), timings=summary)
 
 
 def _tail(path: Path, lines: int = 6, limit: int = 600) -> str:
