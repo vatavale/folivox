@@ -334,6 +334,10 @@ def render(
                                   show_default="300 local, per engine online",
                                   help="Longest fragment sent to the model at once. Online engines rate-limit "
                                        "per request, so a longer fragment means fewer requests."),
+    join_paragraphs: bool = typer.Option(False, "--join-paragraphs", rich_help_panel=P_TEXT,
+                                         help="Local engines: neighbouring paragraphs share one fragment up to "
+                                              "--max-chars (fewer requests; the voice model times the pause "
+                                              "between them)."),
     stress: Stress = typer.Option(Stress.yo, "--stress", rich_help_panel=P_TEXT,
                                   help="Russian only: none | yo (restore ё) | all (stress marks, experimental)."),
     pronounce: list[Path] = typer.Option(None, "--pronounce", rich_help_panel=P_TEXT, show_default=False,
@@ -491,7 +495,8 @@ def render(
         console.print(f"Markup: {markup_path.name}")
     opts = RenderOptions(output=output, pronounce=lexicon_files, markup=markup_path, expression_tags=expression_tags,
                          voice_wav=voice_path, voice_text=voice_text, work_dir=work_dir, chapter_outbox=chapter_outbox,
-                         chapters=chapters, preview=preview, depth=depth, max_chars=max_chars, stress=stress.value,
+                         chapters=chapters, preview=preview, depth=depth, max_chars=max_chars,
+                         join_paragraphs=join_paragraphs, stress=stress.value,
                          lang=book.lang, speed=speed, device=device.value, threads=threads,
                          model_dir=str(model_dir) if model_dir else None, qa=qa,
         qa_threshold=QA_LEVELS.get(qa_level, QA_LEVELS["standard"]),

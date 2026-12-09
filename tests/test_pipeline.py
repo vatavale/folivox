@@ -329,3 +329,28 @@ def test_flagged_uses_recorded_qa_level_and_short_line_slack(tmp_path):
     assert [c.key for c, _ in j.flagged()] == [a.key]
     j.set_meta(qa_threshold=0.25)
     assert list(j.flagged()) == []
+
+
+def test_a_local_engine_joins_paragraphs_only_when_asked(tmp_path):
+    """Each request to a local engine has a fixed cost (CosyVoice 3 re-runs its flow over the whole voice sample),
+    so --join-paragraphs packs short paragraphs into fewer fragments; by default every paragraph stays apart."""
+    from folivox.book import Block, BlockKind, Book, Section
+    from folivox.pipeline import Events, RenderOptions, plan
+
+    paragraphs = ("The wind rose in the night.", "By morning the boats were gone.",
+                  "Nobody in the village slept again.")
+    book = Book(title="T", lang="en",
+                sections=[Section(title="One", blocks=[Block(BlockKind.PARAGRAPH, t) for t in paragraphs])])
+
+    def fragments(name, **kw):
+        j = Journal(tmp_path / name)
+        plan(book, RenderOptions(output=tmp_path / "b.m4b", tts="cosyvoice3", stress="none", **kw), j, "v", Events())
+        chunks = [c for c in j.chunks() if c.kind == "p"]
+        j.close()
+        return chunks
+
+    apart = fragments("apart")
+    joined = fragments("joined", join_paragraphs=True, max_chars=450)
+    assert [c.text for c in apart] == list(paragraphs)
+    assert len(joined) == 1 and joined[0].text == "\n\n".join(paragraphs)
+    assert joined[0].pause == apart[-1].pause

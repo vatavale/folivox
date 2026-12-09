@@ -1144,6 +1144,7 @@ def create_app(token: str | None = None, port: int | None = None, data_dir: Path
         common = dict(voice_wav=v.path if v else None,
                       voice_text=body.get("voice_text") or (v.transcript if v else None), lang=book.lang, **cloud_opts,
                       depth=int(o.get("depth", 2)), max_chars=int(o.get("max_chars") or 0) or None, stress=stress,
+                      join_paragraphs=bool(o.get("join_paragraphs", False)),
                       speed=float(o.get("speed", 1.0)), qa=bool(o.get("qa", True)),
                       qa_threshold=QA_LEVELS.get(str(o.get("qa_level")), QA_LEVELS["standard"]),
                       qa_level=str(o.get("qa_level")) if str(o.get("qa_level")) in QA_LEVELS else "standard",
