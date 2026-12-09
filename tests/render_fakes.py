@@ -38,3 +38,20 @@ def deaf(book, opts, events):
 
     events.stage("load", "Loading")
     time.sleep(600)
+
+
+def native(book, opts, events):
+    """One fragment on the native CosyVoice 3 engine, its server set up by the test (tests/native_fakes.py)."""
+    from pathlib import Path
+
+    from folivox.tts import native
+    from folivox.tts.voice import Voice
+
+    native.reference_wav = lambda voice: voice.wav  # no ffmpeg: the test's reference is a WAV already
+    events.stage("load", "Loading")
+    eng = native.NativeCosyVoiceEngine()
+    try:
+        eng.synthesize("One fragment.", Voice(Path(os.environ["FAKE_REF"]), "A reference.", 6.0))
+    finally:
+        eng.close()
+    return opts.output

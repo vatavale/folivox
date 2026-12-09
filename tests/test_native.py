@@ -337,6 +337,51 @@ def test_a_busy_server_is_stopped_without_sigterm(fake_engine, tmp_path, monkeyp
         eng.close()
 
 
+
+@pytest.fixture
+def lender(fake_engine, tmp_path, monkeypatch):
+    """A server another process would own (here one outside this process's shared servers), lent through borrow_from."""
+    owner = native.Server(native.Spec(tmp_path / "audiocpp_server", tmp_path / "m.gguf", "cpu"))
+    asked = []
+
+    def lend(spec):
+        asked.append(spec)
+        owner.start()  # with the test's FAKE_MODE
+        return owner.port, owner.proc.pid
+    monkeypatch.setattr(native, "_lender", None)
+    native.borrow_from(lend)
+    yield owner, asked
+    owner.stop()
+
+
+def test_a_borrowed_server_reads_the_fragments_and_is_never_stopped_by_the_borrower(fake_engine, lender):
+    voice, requests = fake_engine
+    owner, asked = lender
+    eng = native.NativeCosyVoiceEngine()
+    eng.synthesize("Один.", voice)
+    eng.close()
+    native.shutdown_all()  # the borrower exits
+    assert [r["pid"] for r in requests()] == [owner.proc.pid]
+    assert asked == [eng.spec] and owner.alive()
+
+
+def test_a_stuck_borrowed_server_is_killed(fake_engine, lender, monkeypatch):
+    from folivox.tts.base import SynthTimeout
+
+    voice, _ = fake_engine
+    owner, _ = lender
+    monkeypatch.setenv("FAKE_MODE", "hang")
+    monkeypatch.setattr(native, "synth_timeout", lambda chars: 1.0)
+    eng = native.NativeCosyVoiceEngine()
+    try:
+        with pytest.raises(SynthTimeout):
+            eng.synthesize("Зависнет.", voice)
+        owner.proc.wait(10)
+        assert not owner.alive()  # its owner starts a fresh one for the next job
+    finally:
+        eng.close()
+
+
 _CORE_PROBE = """
 import json, resource, sys
 from pathlib import Path

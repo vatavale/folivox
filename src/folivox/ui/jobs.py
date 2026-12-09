@@ -1,11 +1,14 @@
 """One render job at a time; pipeline events are recorded for the browser.
 
 A real render runs in a child process: a native crash there (CUDA/cuDNN, out of memory) kills only the child,
-and the server reports it to the browser instead of dying with it. Its models are freed when it exits.
+and the server reports it to the browser instead of dying with it. Its models are freed when it exits, except a native
+engine's server: the studio starts that one and lends it to the process (folivox.tts.native.borrow_from), and keeps it
+warm for FOLIVOX_NATIVE_IDLE seconds after the job, so a next preview or render with the same reader skips the load.
 """
 
 from __future__ import annotations
 
+import contextlib
 import multiprocessing as mp
 import os
 import sys
@@ -121,6 +124,7 @@ class JobManager:
         self.gen_current: Job | None = None  # a voice-generation job; never shown as the render job
         self.jobs: dict[str, Job] = {}
         self._lock = threading.Lock()
+        self._warm_for: tuple | None = None  # the reader settings of the last job that borrowed a native server
         # Called with a job that finished done, before its "done" event, so a page that reads the book on that event
         # finds what the hook recorded. Its failures are logged and never fail the job.
         self.on_done: Callable[[Job], None] | None = None
@@ -151,34 +155,67 @@ class JobManager:
         return job
 
     def _run_process(self, job: Job, book) -> None:
+        lent: list = []  # the native servers lent to the render process
         try:
-            self._run_process_inner(job, book)
+            self._run_process_inner(job, book, lent)
         except Exception as e:  # noqa: BLE001 — a failure to start must not leave the job "running" forever
             if job.state == "running":
                 job.error = str(e) or type(e).__name__
                 job.finish("error", "error", message=job.error)
         finally:
+            _give_back(lent)
             from folivox import memory
 
             memory.release()  # whatever the parent picked up (the child's models went with the child)
 
-    def _run_process_inner(self, job: Job, book) -> None:
+    def _lend(self, job: Job, spec, lent: list) -> tuple[int, int] | None:
+        """A native server for the render process, started (or found warm) here; None: the process starts its own,
+        and reports what fails."""
+        from folivox import diag
+        from folivox.tts import native
+
+        try:
+            native.stop_idle(keep=spec)  # another reader's warm server would hold memory this one needs
+            server = native.acquire(spec)
+        except Exception as e:  # noqa: BLE001
+            diag.event("native server not lent", level=30, job=job.id, error=str(e))
+            return None
+        lent.append(server)
+        self._warm_for = _reader(job.opts)
+        return server.port, server.proc.pid
+
+    def _stop_warm(self, every: bool = False) -> None:
+        """Stop the warm native servers nobody uses (``every``: all of them, as the studio exits)."""
+        if "folivox.tts.native" in sys.modules:  # nothing was ever lent otherwise
+            from folivox.tts import native
+
+            if every:
+                native.shutdown_all()
+            else:
+                native.stop_idle()
+        self._warm_for = None
+
+    def _run_process_inner(self, job: Job, book, lent: list) -> None:
         from folivox import diag
 
+        if _reader(job.opts) != self._warm_for:
+            self._stop_warm()  # a job with another reader (PyTorch, online, another engine) needs the memory
         ctx = mp.get_context("spawn")  # never fork a process that may hold CUDA or Metal state
         # A pipe, not a Queue: Queue.put hands the message to a feeder thread, so events sent just before a native
         # crash (os._exit, SIGSEGV) never reach the parent. Connection.send writes to the pipe synchronously.
         events, child_end = ctx.Pipe(duplex=False)
+        answers, answer_end = ctx.Pipe(duplex=False)  # the replies to the child's requests for a native server
         cancel = ctx.Event()
         log = job.opts.resolved_work_dir() / "render-process.log"
         log.parent.mkdir(parents=True, exist_ok=True)
-        args = (self._target, book, job.opts, child_end, cancel, str(log))
+        args = (self._target, book, job.opts, child_end, cancel, str(log), answers)
         proc = ctx.Process(target=_child, args=args, daemon=True, name=f"folivox-render-{job.id}")
         diag.event("job started", job=job.id, kind=job.kind, options=diag.options_summary(job.opts), process=True)
         t0 = time.time()
         proc.start()
         job.proc = proc
         child_end.close()  # only the child holds the write end, so its death shows up as EOF
+        answers.close()
         final = None
         while final is None:
             if job.cancel_requested.is_set():
@@ -193,7 +230,10 @@ class JobManager:
             except (EOFError, OSError):
                 break  # every message sent before the child died has been read
             kind, type_, data = msg
-            if kind == "event":
+            if kind == "lend":
+                with contextlib.suppress(OSError):  # a child that died meanwhile shows up as EOF next
+                    answer_end.send(self._lend(job, data, lent))
+            elif kind == "event":
                 if type_ == "plan":
                     job.total_chars, job.done_chars = data["total_chars"], data["done_chars"]
                 elif type_ == "progress":
@@ -202,10 +242,12 @@ class JobManager:
             else:
                 final = (type_, data)
         events.close()
+        answer_end.close()
         proc.join(timeout=30)
         if proc.is_alive():  # a child stuck after its last message would keep the models in memory
             proc.terminate()
             proc.join(timeout=5)
+        _give_back(lent)  # before the job ends: the next job may keep or stop it
         secs = round(time.time() - t0, 1)
         if final is None:
             code = proc.exitcode
@@ -279,6 +321,7 @@ class JobManager:
             if proc is not None and proc.is_alive():
                 proc.terminate()
                 proc.join(timeout=5)
+        self._stop_warm(every=True)
 
     def start_task(self, job: Job, fn: Callable[[Job], str | None]) -> Job:
         """Run ``fn(job)`` in a worker thread as the current voice-generation job (events and cancel as a render)."""
@@ -287,6 +330,7 @@ class JobManager:
                 raise RuntimeError("Another job is running")
             self.jobs[job.id] = job
             self.gen_current = job
+        self._stop_warm()  # its speech recogniser may need the memory
 
         def run():
             try:
@@ -302,15 +346,41 @@ class JobManager:
         return job
 
 
+def _reader(opts: RenderOptions) -> tuple:
+    """What picks a job's TTS server; a job with the same keeps the last job's warm server."""
+    return opts.tts, opts.runtime, opts.tts_build
+
+
+def _give_back(lent: list) -> None:
+    """Release the servers lent to a render process that has ended: each stays warm for FOLIVOX_NATIVE_IDLE seconds."""
+    if lent:
+        from folivox.tts import native
+
+        while lent:
+            native.release(lent.pop())
+
+
 class _Sender:
     """Child side of the events pipe: ``put`` is synchronous and thread-safe."""
 
     def __init__(self, conn):
         self._conn, self._lock = conn, threading.Lock()
+        self._lend_lock = threading.Lock()
 
     def put(self, msg) -> None:
         with self._lock:
             self._conn.send(msg)
+
+    def lender(self, answers):
+        """Asks the studio for a native server (see folivox.tts.native.borrow_from) and waits for its answer."""
+        def lend(spec):
+            with self._lend_lock:  # one request at a time: the answers come back in order
+                self.put(("lend", None, spec))
+                try:
+                    return answers.recv()
+                except (EOFError, OSError):
+                    return None
+        return lend
 
     def close(self) -> None:
         self._conn.close()
@@ -336,9 +406,10 @@ def _tail(path: Path, lines: int = 6, limit: int = 600) -> str:
     return " | ".join(keep)[-limit:]
 
 
-def _child(target: str, book, opts: RenderOptions, conn, cancel, log: str) -> None:
+def _child(target: str, book, opts: RenderOptions, conn, cancel, log: str, answers=None) -> None:
     """Render process entry point. Native libraries write straight to fds 1 and 2: keep them in a log the
-    parent quotes if the process dies without a word."""
+    parent quotes if the process dies without a word. ``answers``: the studio's replies when the process asks it for a
+    native server."""
     events = _Sender(conn)
     fd = os.open(log, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o644)
     for std in (1, 2):
@@ -347,6 +418,10 @@ def _child(target: str, book, opts: RenderOptions, conn, cancel, log: str) -> No
     sys.stderr = open(2, "w", encoding="utf-8", errors="replace", buffering=1, closefd=False)  # noqa: SIM115
     import importlib
 
+    if answers is not None:
+        from folivox.tts import native
+
+        native.borrow_from(events.lender(answers))
     mod, _, fn = target.partition(":")
     try:
         render = getattr(importlib.import_module(mod), fn)
