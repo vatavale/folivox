@@ -161,10 +161,24 @@ class FasterWhisper(ASR):
         # the first call downloads the model (~1.6 GB) from huggingface: retry network failures, resume parts
         from folivox.tts.weights import watch_repo, with_retries
 
-        with watch_repo("Speech recognition model", _fw_repo(self.model)):
-            compute = self.compute_type if device == "cuda" else "int8"
-            self._fw = with_retries(lambda: WhisperModel(self.model, device=device, compute_type=compute),
+        def load(dev: str):
+            with watch_repo("Speech recognition model", _fw_repo(self.model)):
+                compute = self.compute_type if dev == "cuda" else "int8"
+                return with_retries(lambda: WhisperModel(self.model, device=dev, compute_type=compute),
                                     f"the speech-recognition model {self.model}")
+        try:
+            self._fw = load(device)
+        except Exception:
+            if device != "cuda":
+                raise
+            # CUDA failed although its self-test passed (perhaps a kept pass, folivox.gpu): test it again, and use the
+            # CPU when the test now fails; when it passes, the failure is not CUDA's and is reported as before
+            gpu.selftest_failed()
+            if gpu.whisper_device() == "cuda":
+                raise
+            device = "cpu"
+            self._fw = load(device)
+        self.device = device
 
     def transcribe(self, audio, sample_rate, prompt=None, language=None):
         # temperature 0 only: faster-whisper's default falls back to sampling at 0.2 ... 1.0 when a decode looks like
@@ -178,10 +192,17 @@ class FasterWhisper(ASR):
         return self._run(audio, sample_rate, None, language, words=True)
 
     def _run(self, audio, sample_rate, prompt, language, words=False):
-        segments, _ = self._fw.transcribe(_resample(audio, sample_rate), language=language or self.language,
-                                          beam_size=1, condition_on_previous_text=False, initial_prompt=prompt,
-                                          vad_filter=False, temperature=0.0, word_timestamps=words)
-        segments = list(segments)
+        try:
+            segments, _ = self._fw.transcribe(_resample(audio, sample_rate), language=language or self.language,
+                                              beam_size=1, condition_on_previous_text=False, initial_prompt=prompt,
+                                              vad_filter=False, temperature=0.0, word_timestamps=words)
+            segments = list(segments)
+        except RuntimeError:
+            if getattr(self, "device", None) == "cuda":  # a CUDA launch failure: the next render tests CUDA again
+                from folivox import gpu
+
+                gpu.selftest_failed()
+            raise
         text = " ".join(s.text.strip() for s in segments).strip()
         if not words:
             return text, None
