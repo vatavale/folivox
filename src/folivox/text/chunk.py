@@ -59,7 +59,9 @@ class ChunkOptions:
     pauses: Pauses = field(default_factory=Pauses)
     speak_headings: bool = True
     lexicon: Lexicon | None = None  # the book's custom pronunciations
-    local_engine: bool = True  # False: an online engine, which cannot take stress marks or phonemes
+    local_engine: bool = True  # False: an engine without phoneme input (online, VoxCPM2): respellings, no stress marks
+    respell: bool = False  # a local engine without phoneme input: a word given only as phonemes is respelled from them
+    asides_as_commas: bool = False  # VoxCPM2: parentheses and a sentence's last dash given as commas
     mixed: bool = True  # find stretches of another script (Latin in Russian text, …) and read them in their language
     speaks: frozenset[str] | None = None  # languages the engine can read (None: not checked)
     fallbacks: Counter = field(default_factory=Counter)  # {language: fragments the engine cannot read in it}
@@ -164,12 +166,52 @@ def _poem_text(stanza: str) -> str:
         "" if re.search(r"[.!?…]$", lines[-1]) else ".") if lines else ""
 
 
+# A dash between words (an em dash, two hyphens, or a spaced en dash; not the en dash of a range such as 1914–1918),
+# and a sentence's end.
+_DASH = re.compile(r"\s*(?:—|--|\s–)\s*")
+_SENTENCE = re.compile(r"[^.!?…]*(?:[.!?…]+[\"'”’»)]*|$)")
+_ENDED = re.compile(r"[.!?…:;][\"'”’»]*\s*$")  # text that ends a sentence or a clause: no comma after it
+_CLOSE = re.compile(r"[\"'”’»)](?=\s|$|[.,!?;:…])")  # a closing quote or bracket (an opening " has a word after it)
+
+
+def asides_as_commas(text: str) -> str:
+    """Parentheses and a sentence's unpaired last dash as commas: "a patient (for I had now returned to civil
+    practice), when" → "a patient, for I had now returned to civil practice, when"; "I was mad—insane." → "I was mad,
+    insane.". VoxCPM2 leaves those words out on every seed, and reads them with commas. A pair of dashes in one
+    sentence ("One night—it was in March—I was") is an aside it reads, so it is kept, and so is a dash that opens a
+    sentence (Russian dialogue: "— Иди."). No comma follows a sentence's end ("(He left.) Then" → "He left. Then"),
+    and a short label in parentheses ("(a)") just loses them."""
+
+    def comma_after(before: str) -> str:
+        return " " if not before.strip() or _ENDED.search(before) else ", "
+
+    def sentence(s: str) -> str:
+        dashes = list(_DASH.finditer(s))
+        if len(dashes) % 2:
+            d = dashes[-1]
+            before, after = s[:d.start()], s[d.end():]
+            if re.search(r"\w", before) and re.search(r"\w", after):  # words on both sides of the last dash
+                s = before + ("," if _CLOSE.match(after) else comma_after(before)) + after
+        return s
+
+    text = "".join(sentence(m.group(0)) for m in _SENTENCE.finditer(text) if m.group(0))
+    text = re.sub(r"\((\w{1,3})\)", r"\1", text)  # a label: "(a)", "(ii)", "(12)"
+    text = re.sub(r"\s*\(\s*", lambda m: comma_after(m.string[:m.start()]), text)
+    text = re.sub(r"\s*\)\s*(?=[\w\"'“‘])", lambda m: comma_after(m.string[:m.start()]), text)
+    text = re.sub(r"\s*\)", "", text)
+    text = re.sub(r"(?:\s*,){2,}", ",", text)  # "practice), when" made two commas
+    text = re.sub(r",\s*(?=[.!?…;:])", "", text)  # "(aside)." made ", aside,."
+    return text.strip()
+
+
 def finalize(text: str, opts: ChunkOptions) -> tuple[str, str]:
     """Model input (stress marks, custom pronunciations) and the plain text that quality control compares with."""
     tts = languages.get(opts.lang).stress(text, opts.stress)
     source = strip_marks(tts)
+    if opts.asides_as_commas:  # the engine's text only: quality control compares with the book's own
+        tts = asides_as_commas(tts)
     if opts.lexicon:
-        tts = opts.lexicon.apply(tts, local=opts.local_engine)
+        tts = opts.lexicon.apply(tts, local=opts.local_engine, respell=opts.respell)
         source = opts.lexicon.apply(source, quality_control=True)
     return tts, source
 
@@ -189,7 +231,7 @@ def fragment_lang(seg, opts: ChunkOptions) -> str:
     if not known or (opts.speaks is not None and lang not in opts.speaks):
         opts.fallbacks[lang] += 1
         return ""
-    if opts.lexicon and opts.lexicon.apply(seg.text, local=opts.local_engine) != seg.text:
+    if opts.lexicon and opts.lexicon.apply(seg.text, local=opts.local_engine, respell=opts.respell) != seg.text:
         return ""
     return lang
 

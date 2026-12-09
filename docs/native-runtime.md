@@ -139,6 +139,31 @@ numbers.
 * `folivox bench` measures any engine and runtime (`--tts fish-drama3 --runtime native`) and prints a report to
   paste into an issue, without private data.
 
+## VoxCPM2
+
+VoxCPM2 (OpenBMB, Apache-2.0) is a reader of its own that runs only on this runtime, in the same audio.cpp server
+(family `voxcpm2`, in the release binaries):
+
+```bash
+folivox runtime install --model voxcpm2    # the engine if it is missing, and the q8_0 model (3.0 GB)
+folivox render book.epub --tts voxcpm2 --preview 400
+```
+
+It renders at 48 kHz and takes its voice sample at 44.1 kHz. On A Scandal in Bohemia (355 fragments, two LibriVox
+voices, RTX 3080 Ti) 98.0 % of fragments passed the quality check after two retakes, the pooled WER was 1.1 %, it was
+the closest to the voice of the readers measured, at RTF 0.21-0.28 with 3.7 GB on the card. It uses the
+`[runtime.native]` settings (backend, device) and `--threads`. Two things Folivox does for it:
+
+* it has no phoneme input, so custom pronunciations reach it as respellings (see [Pronunciation](pronunciation.md));
+* it leaves out words in parentheses and after a sentence's last dash on every seed, so it is given those as commas
+  ("I was mad—insane." → "I was mad, insane."); the quality check compares with the book's own text.
+
+audio.cpp reserves room for a 15 s sample in VoxCPM2's reference encoder by default; Folivox starts the server with
+room for 30 s (`voxcpm2.audiovae_encoder_sample_capacity`), the longest sample it takes, when the server declares the
+option. A sample longer than the server's room is refused before the request, with the limit in the message.
+
+The studio lists VoxCPM2 once it is installed.
+
 ## Fish Audio models (S2 Pro, Drama 3)
 
 `--runtime native` also selects the native GGUF builds of the Fish engines (`s2pro-native-q8`, `s2pro-native-bf16`;

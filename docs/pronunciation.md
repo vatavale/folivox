@@ -46,9 +46,9 @@ the forms of an invented name. A `*` at the end of the word is a shortcut for na
 | Form | Example | Works with |
 |---|---|---|
 | Respelling | `Kvothe = Quothe` | every engine |
-| Stress | `Mir+andel`, `зам+ок` | the local engine; online engines read the plain word |
-| Phonemes | `/K W OW1 TH/` | the local engine only |
-| Phonemes with a fallback | `/K W OW1 TH/ \| Quothe` | phonemes locally, the respelling elsewhere |
+| Stress | `Mir+andel`, `зам+ок` | the local engines; online engines and VoxCPM2 read the plain word |
+| Phonemes | `/K W OW1 TH/` | the local engines; VoxCPM2 reads a respelling made from one word's phonemes |
+| Phonemes with a fallback | `/K W OW1 TH/ \| Quothe` | phonemes locally, the respelling elsewhere (and on VoxCPM2) |
 
 **Stress.** Put `+` before the stressed vowel (`Mir+andel`) or `'` right after it (`Mira'ndel`); `´` after the vowel
 works too. Both forms are turned into what the local model follows: an apostrophe after the vowel in a Latin word, a
@@ -63,6 +63,10 @@ W Y Z ZH`, vowels `AA AE AH AO AW AY EH ER EY IH IY OW OY UH UW` with a stress d
 `0` none). CosyVoice 3 has tokens for them. In our tests `[K][W][OW1][TH]` was read as "Quoth", but a symbol is
 sometimes dropped (the `V` of `K V OW1 TH`), so treat phonemes as a fine-tuning tool and check by ear. With an
 online engine and no respelling after `|`, the word is read as written and a warning is shown.
+
+VoxCPM2 has no phoneme input (it babbles the tokens), so it gets the respelling, without stress marks, like an online
+engine. For one word given only as phonemes it reads a respelling made from them (`Ebrokh = /EH B R AA1 K/` →
+"Eh-brahk"); a phrase given only as phonemes is read as written, with a warning.
 
 ## Finding the names
 

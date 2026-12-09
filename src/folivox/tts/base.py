@@ -33,6 +33,14 @@ class TTSEngine:
     languages: tuple[str, ...] = ()  # ISO 639-1 codes the model can read
     local: bool = True  # False → a paid cloud API (the text leaves the computer)
     parallel: int = 1  # fragments prepared at the same time
+    # How a local engine takes a custom pronunciation (folivox.text.pronounce): "phonemes" (CosyVoice 3's [ARPA]
+    # tokens and stress marks, what local engines are given unless they say otherwise) or "respelling" (an engine with
+    # no phoneme input: the entry's respelling, or for one word given only as phonemes a respelling made from them).
+    # Online engines always get the entry's respelling.
+    pronunciation: str = "phonemes"
+    # Text the engine leaves out on every seed (VoxCPM2: words in parentheses and after a sentence's last dash), so
+    # it is given those as commas (folivox.text.chunk.asides_as_commas); quality control keeps the book's text.
+    asides_as_commas: bool = False
 
     def prepare(self, text: str, voice: Voice, seed: int = 0, lang: str = "") -> tuple[Any, float]:
         """Stage 1, thread-safe w.r.t. :meth:`finish`. Returns (intermediate, seconds). ``lang`` is the language of

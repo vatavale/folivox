@@ -111,6 +111,7 @@
  ],
  "weights": {
   "cosyvoice3": {
+   "title": "CosyVoice 3",
    "repo": "audio-cpp/audio.cpp-gguf",
    "revision": "f861648c0c1f4da9f18e9a0ce5e217b0679bb2f5",
    "licence": "Apache-2.0",
@@ -124,6 +125,20 @@
      "path": "CosyVoice3-GGUF/cosyvoice3-f32.gguf",
      "size": 6995036608,
      "sha256": "58f7f6c782268315c1d1f0783b6e652162d894dd4b94bde2153173218ab9bfe0"
+    }
+   }
+  },
+  "voxcpm2": {
+   "title": "VoxCPM2",
+   "repo": "audio-cpp/audio.cpp-gguf",
+   "revision": "6ce7ba8b319aa35d385a9481d69fc03de14ac72f",
+   "licence": "Apache-2.0",
+   "comment": "OpenBMB VoxCPM2 as audio.cpp's GGUF (family voxcpm2, in the release binaries; this file was last refreshed for v0.9.2): 48 kHz output, a 44.1 kHz reference clip. Measured 2026-12-03 on A Scandal in Bohemia (355 fragments, two LibriVox voices): 98.0 % of fragments pass QA after two retakes, pooled WER 1.1 %, RTF 0.21-0.28 on an RTX 3080 Ti, 3.7 GB on the card.",
+   "files": {
+    "q8_0": {
+     "path": "VoxCPM2-GGUF/voxcpm2-q8_0.gguf",
+     "size": 2955007488,
+     "sha256": "8df1faf274e1bdeedef1fd9ddd6aba6632536f66f2e080991d2352af35ceef72"
     }
    }
   }

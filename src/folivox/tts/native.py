@@ -51,7 +51,7 @@ class Spec:
     backend: str
     weight_type: str = "native"
     threads: int | None = None
-    family: str = "cosyvoice3"  # audio.cpp model family: cosyvoice3 | fish_audio | fish_drama3
+    family: str = "cosyvoice3"  # audio.cpp model family: cosyvoice3 | fish_audio | fish_drama3 | voxcpm2
     device: int | None = None  # GPU number inside the backend (see native_setup.choose_device); None = engine default
     options: tuple[tuple[str, object], ...] = ()  # extra session options, e.g. fish_drama3.cpu_expert_layers
 
@@ -343,14 +343,15 @@ atexit.register(shutdown_all)
 
 # ---- the engine -----------------------------------------------------------------------------------------------
 
-def reference_wav(voice: Voice) -> Path:
-    """Mono 24 kHz WAV of the reference voice (audio.cpp reads WAV only); cached per voice."""
-    dst = native_setup.root() / "refs" / f"{voice.id}.wav"
+def reference_wav(voice: Voice, rate: int = 24000) -> Path:
+    """Mono WAV of the reference voice at ``rate`` (audio.cpp reads WAV only; CosyVoice 3 takes 24 kHz, VoxCPM2
+    44.1 kHz); cached per voice and rate."""
+    dst = native_setup.root() / "refs" / (f"{voice.id}.wav" if rate == 24000 else f"{voice.id}-{rate}.wav")
     if dst.is_file() and dst.stat().st_size > 0:
         return dst
     dst.parent.mkdir(parents=True, exist_ok=True)
     part = dst.with_name(dst.name + ".part.wav")  # a half-written file must never be taken for a finished one
-    r = subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(voice.wav), "-ac", "1", "-ar", "24000",
+    r = subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(voice.wav), "-ac", "1", "-ar", str(int(rate)),
                         "-c:a", "pcm_s16le", str(part)], capture_output=True, text=True)  # noqa: S603, S607
     if r.returncode != 0:
         part.unlink(missing_ok=True)
@@ -379,38 +380,29 @@ def change_speed(audio: np.ndarray, sr: int, speed: float) -> np.ndarray:
     return np.frombuffer(r.stdout, "<f4").astype(np.float32)
 
 
-class NativeCosyVoiceEngine(TTSEngine):
-    name = "cosyvoice3"
-    languages = ("ru", "en", "zh", "ja", "ko", "de", "es", "fr", "it")
+class NativeReader(TTSEngine):
+    """A reader whose model runs in an audio.cpp server: the subclass gives :meth:`_start` the server's spec; the
+    reference clip is resampled to ``reference_rate``; a speed other than 1 is a tempo change."""
+
     parallel = 1  # one request at a time: the server serialises them anyway
     # The request is stage 1 (prepare), so the pipeline's Prefetcher sends fragment N+1 while the render thread checks
     # fragment N with Whisper. One fragment ahead keeps the server busy; a retake, or a clip sharing this server,
     # then waits behind one fragment at most.
     lookahead = 1
+    reference_rate = 24000  # the reference clip's sample rate the model expects
 
-    def __init__(self, backend: str = "auto", weights: str = "q8_0", weight_type: str = "f16",
-                 threads: int | None = None, device: str | int = "auto", **_unused):
-        wt = WEIGHT_TYPES.get(str(weight_type).lower())
-        if wt is None:
-            raise NativeError(f"weight_type must be one of {', '.join(WEIGHT_TYPES)} (got {weight_type!r})")
-        server = native_setup.server_path(backend)
-        model = native_setup.model_path(weights)
-        if server is None or model is None:
-            raise NativeError(f"The native runtime is not ready: {native_setup.status(weights).problem}. "
-                              "Install it with `folivox runtime install` (or use `--runtime pytorch`).")
-        be = native_setup.server_backend(backend)
-        self.device = f"native:{be}"
-        native_setup.require_gpu(server, be)
-        self.spec = Spec(server, model, be, wt, threads, device=native_setup.choose_device(server, be, device))
+    def _start(self, spec: Spec) -> None:
+        self.spec = spec
+        self.device = f"native:{spec.backend}"
         t0 = time.time()
-        self._server = acquire(self.spec)
+        self._server = acquire(spec)
         self.load_seconds = time.time() - t0
         self._refs: dict[str, Path] = {}
         self._closed = False
 
     def prepare_voice(self, voice: Voice) -> Path:
         if voice.id not in self._refs:
-            self._refs[voice.id] = reference_wav(voice)
+            self._refs[voice.id] = reference_wav(voice, self.reference_rate)
         return self._refs[voice.id]
 
     def prepare(self, text: str, voice: Voice, seed: int = 0, lang: str = "") -> tuple[tuple[np.ndarray, int], float]:
@@ -445,6 +437,25 @@ class NativeCosyVoiceEngine(TTSEngine):
         if not self._closed:
             self._closed = True
             release(self._server)
+
+
+class NativeCosyVoiceEngine(NativeReader):
+    name = "cosyvoice3"
+    languages = ("ru", "en", "zh", "ja", "ko", "de", "es", "fr", "it")
+
+    def __init__(self, backend: str = "auto", weights: str = "q8_0", weight_type: str = "f16",
+                 threads: int | None = None, device: str | int = "auto", **_unused):
+        wt = WEIGHT_TYPES.get(str(weight_type).lower())
+        if wt is None:
+            raise NativeError(f"weight_type must be one of {', '.join(WEIGHT_TYPES)} (got {weight_type!r})")
+        server = native_setup.server_path(backend)
+        model = native_setup.model_path(weights)
+        if server is None or model is None:
+            raise NativeError(f"The native runtime is not ready: {native_setup.status(weights).problem}. "
+                              "Install it with `folivox runtime install` (or use `--runtime pytorch`).")
+        be = native_setup.server_backend(backend)
+        native_setup.require_gpu(server, be)
+        self._start(Spec(server, model, be, wt, threads, device=native_setup.choose_device(server, be, device)))
 
 
 def settings_tag(weights: str, weight_type: str) -> str:

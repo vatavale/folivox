@@ -11,6 +11,9 @@ ENGINES.register("fish-s2", "folivox.tts.fish:FishS2Engine",
 ENGINES.register("fish-drama3", "folivox.tts.fish:FishDrama3Engine",
                  "Fish Audio Drama 3 (optional, Apple Silicon, 32+ GB): multi-speaker scenes, expression tags",
                  needs="folivox engines install drama3-mlx-4bit")
+ENGINES.register("voxcpm2", "folivox.tts.voxcpm2:VoxCPM2Engine",
+                 "VoxCPM2 (native audio.cpp, Apache-2.0): close to the voice, 48 kHz, ru en zh ja ko de es fr it",
+                 needs="folivox runtime install --model voxcpm2")
 
 # Commercial cloud engines: the book text leaves the computer and is billed to your account (see tts/cloud.py).
 for _n, _d, _k in (
