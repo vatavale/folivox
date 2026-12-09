@@ -20,13 +20,15 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import os
 import re
 import sqlite3
 import time
 import unicodedata
 import urllib.error
-from collections.abc import Callable
+import uuid
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -49,6 +51,15 @@ Progress = Callable[[str, int, int, str], None]  # stage, done, total, message
 
 class LLMError(RuntimeError):
     pass
+
+
+class BatchSubmitUnknown(ConnectionError):
+    """Sending a Message Batch ended without an answer (a dropped connection, a time-out, a server error), so it may
+    have been created all the same: look for it before sending the same requests again."""
+
+
+class BatchGone(LLMError):
+    """The provider no longer has this Message Batch or its results (it keeps them 29 days)."""
 
 
 class ShortReply(ValueError):
@@ -339,9 +350,28 @@ class Cache:
     """Model replies by hash of (model, prompt version, prompts): an interrupted run continues where it stopped
     and an unchanged window is never asked twice."""
 
-    def __init__(self, path: Path | None):
+    def __init__(self, path: Path | None, lock: BookLock | None = None):
+        self.lock = lock  # the book's lock (open_cache): held while this cache is open, released by close()
         self.db = sqlite3.connect(str(path) if path else ":memory:")
         self.db.execute("CREATE TABLE IF NOT EXISTS replies (key TEXT PRIMARY KEY, reply TEXT NOT NULL)")
+        # requests sent in a Message Batch whose results have not been collected yet: a run stopped while it waited
+        # collects them next time instead of paying for them twice
+        self.db.execute("CREATE TABLE IF NOT EXISTS batches (key TEXT PRIMARY KEY, batch TEXT NOT NULL)")
+        # written (and committed) before a batch is sent: a send whose answer was lost is found again by its size and
+        # time (group, see Runner._settle) instead of being paid for twice
+        self.db.execute("CREATE TABLE IF NOT EXISTS sending "
+                        "(key TEXT PRIMARY KEY, grp TEXT NOT NULL, at REAL NOT NULL)")
+        # when each batch this file knows was sent; kept after it is collected, so a known batch is never adopted again
+        self.db.execute("CREATE TABLE IF NOT EXISTS batch_sent (batch TEXT PRIMARY KEY, at REAL NOT NULL)")
+        # a batch found for a cut-off send, waited for on trial: it is the send's only if its results answer exactly the
+        # send's keys (another book may have sent as many requests at the same time)
+        self.db.execute("CREATE TABLE IF NOT EXISTS trial "
+                        "(grp TEXT PRIMARY KEY, batch TEXT NOT NULL, at REAL NOT NULL)")
+        self.db.execute("CREATE TABLE IF NOT EXISTS rejected (grp TEXT NOT NULL, batch TEXT NOT NULL, "
+                        "PRIMARY KEY (grp, batch))")
+        # the prompt each paid unit (a marking window, a place asked about again) was first asked with in a reading:
+        # a resume asks the same, so its reply comes from the cache (or the batch it went in) and is never paid twice
+        self.db.execute("CREATE TABLE IF NOT EXISTS asked (unit TEXT PRIMARY KEY, prompt TEXT NOT NULL)")
 
     def get(self, key: str) -> str | None:
         row = self.db.execute("SELECT reply FROM replies WHERE key = ?", (key,)).fetchone()
@@ -351,8 +381,191 @@ class Cache:
         self.db.execute("INSERT OR REPLACE INTO replies VALUES (?, ?)", (key, reply))
         self.db.commit()
 
+    def asked(self, unit: str) -> str | None:
+        row = self.db.execute("SELECT prompt FROM asked WHERE unit = ?", (unit,)).fetchone()
+        return row[0] if row else None
+
+    def ask_as(self, unit: str, prompt: str) -> None:
+        self.db.execute("INSERT OR IGNORE INTO asked VALUES (?, ?)", (unit, prompt))
+        self.db.commit()
+
+    def pending(self, key: str) -> str | None:
+        row = self.db.execute("SELECT batch FROM batches WHERE key = ?", (key,)).fetchone()
+        return row[0] if row else None
+
+    def set_pending(self, keys: list[str], batch: str) -> None:
+        self.db.executemany("INSERT OR REPLACE INTO batches VALUES (?, ?)", [(k, batch) for k in keys])
+        self.db.commit()
+
+    def collected(self, batch: str) -> None:
+        self.db.execute("DELETE FROM batches WHERE batch = ?", (batch,))
+        self.db.commit()
+
+    def begin_send(self, keys: list[str], at: float) -> str:
+        """Write ahead of sending a batch of ``keys``: the group id the send is known by until it has a batch id."""
+        grp = uuid.uuid4().hex
+        self.db.executemany("INSERT OR REPLACE INTO sending VALUES (?, ?, ?)", [(k, grp, at) for k in keys])
+        self.db.commit()
+        return grp
+
+    def sent(self, grp: str, batch: str, at: float) -> None:
+        """The group was sent as ``batch`` (at ``at``): its keys wait for that batch, in one transaction."""
+        with self.db:
+            self.db.execute("INSERT OR REPLACE INTO batches SELECT key, ? FROM sending WHERE grp = ?", (batch, grp))
+            self.db.execute("INSERT OR REPLACE INTO batch_sent VALUES (?, ?)", (batch, at))
+            for table in ("sending", "trial", "rejected"):
+                self.db.execute(f"DELETE FROM {table} WHERE grp = ?", (grp,))
+
+    def drop_send(self, grp: str) -> None:
+        """The group was not sent (refused, or not found after the grace): its keys are asked afresh."""
+        with self.db:
+            for table in ("sending", "trial", "rejected"):
+                self.db.execute(f"DELETE FROM {table} WHERE grp = ?", (grp,))
+
+    def adopt(self, grp: str, batch: str, at: float) -> None:
+        """On trial: the group's keys wait for ``batch`` (created at ``at``) and the group stays until its results
+        prove it (:meth:`sent`) or not (:meth:`reject`)."""
+        with self.db:
+            self.db.execute("INSERT OR REPLACE INTO batches SELECT key, ? FROM sending WHERE grp = ?", (batch, grp))
+            self.db.execute("INSERT OR REPLACE INTO trial VALUES (?, ?, ?)", (grp, batch, at))
+
+    def reject(self, grp: str, batch: str) -> None:
+        """``batch`` is not the group's: never tried for it again, and nothing waits for it here."""
+        with self.db:
+            self.db.execute("INSERT OR IGNORE INTO rejected VALUES (?, ?)", (grp, batch))
+            self.db.execute("DELETE FROM trial WHERE grp = ? AND batch = ?", (grp, batch))
+            self.db.execute("DELETE FROM batches WHERE batch = ?", (batch,))
+
+    def on_trial(self, batch: str) -> tuple[str, float] | None:
+        """``(group, created at)`` when ``batch`` waits on trial for a group."""
+        row = self.db.execute("SELECT grp, at FROM trial WHERE batch = ?", (batch,)).fetchone()
+        return (row[0], row[1]) if row else None
+
+    def trying(self, grp: str) -> bool:
+        return bool(self.db.execute("SELECT 1 FROM trial WHERE grp = ?", (grp,)).fetchone())
+
+    def rejected(self, grp: str) -> set[str]:
+        return {r[0] for r in self.db.execute("SELECT batch FROM rejected WHERE grp = ?", (grp,))}
+
+    def group_keys(self, grp: str) -> set[str]:
+        return {r[0] for r in self.db.execute("SELECT key FROM sending WHERE grp = ?", (grp,))}
+
+    def sending(self, keys: list[str] | None = None) -> dict[str, tuple[float, list[str]]]:
+        """``{group: (when, every key of the group)}`` of the sends not known to have reached the provider, all of
+        them or those holding one of ``keys``."""
+        rows = self.db.execute("SELECT key, grp, at FROM sending").fetchall()
+        groups: dict[str, tuple[float, list[str]]] = {}
+        for key, grp, at in rows:
+            groups.setdefault(grp, (at, []))[1].append(key)
+        if keys is not None:
+            want = set(keys)
+            groups = {g: v for g, v in groups.items() if want.intersection(v[1])}
+        return groups
+
+    def known(self, batch: str) -> bool:
+        return bool(self.db.execute("SELECT 1 FROM batch_sent WHERE batch = ? UNION SELECT 1 FROM batches WHERE "
+                                    "batch = ?", (batch, batch)).fetchone())
+
+    def pending_batches(self, now: float) -> list[tuple[str, int, float]]:
+        """``(batch id, requests, sent at)`` of every batch not collected yet, oldest first; one sent before this file
+        kept send times counts from ``now``."""
+        rows = self.db.execute("SELECT batch, COUNT(*) FROM batches GROUP BY batch").fetchall()
+        out = []
+        for batch, n in rows:
+            row = (self.db.execute("SELECT at FROM batch_sent WHERE batch = ?", (batch,)).fetchone()
+                   or self.db.execute("SELECT at FROM trial WHERE batch = ?", (batch,)).fetchone())
+            if row is None:
+                self.db.execute("INSERT INTO batch_sent VALUES (?, ?)", (batch, now))
+                self.db.commit()
+            out.append((batch, n, row[0] if row else now))
+        return sorted(out, key=lambda b: b[2])
+
     def close(self) -> None:
-        self.db.close()
+        try:
+            self.db.close()
+        finally:
+            if self.lock is not None:
+                self.lock.release()
+
+
+class BookLock:
+    """One writer at a time for a book's cache file, across processes (the CLI's runs and ``markup collect``, the
+    studio's runs and its sweep): an OS lock on ``<cache file>.lock`` (flock on POSIX, msvcrt.locking on Windows),
+    which the system drops when its holder dies."""
+
+    def __init__(self, cache_file: Path):
+        self.path = Path(f"{cache_file}.lock")
+        self._fh = None
+
+    def try_acquire(self) -> bool:
+        if self._fh is not None:
+            return True
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        fh = open(self.path, "a+b")  # noqa: SIM115 — held open as long as the lock
+        try:
+            if os.name == "nt":
+                import msvcrt
+
+                fh.seek(0)
+                msvcrt.locking(fh.fileno(), msvcrt.LK_NBLCK, 1)
+            else:
+                import fcntl
+
+                fcntl.flock(fh.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            fh.close()
+            return False
+        self._fh = fh
+        return True
+
+    def acquire(self, cancelled: Callable[[], bool] = lambda: False, waiting: Callable[[], None] | None = None,
+                timeout: float | None = None, poll: float = 0.25) -> bool:
+        """Wait for the lock (``waiting`` is called once if it is held); False when cancelled or past ``timeout``."""
+        start, told = time.monotonic(), False
+        while not self.try_acquire():
+            if cancelled() or (timeout is not None and time.monotonic() - start >= timeout):
+                return False
+            if waiting is not None and not told:
+                waiting()
+                told = True
+            time.sleep(poll)
+        return True
+
+    def release(self) -> None:
+        fh, self._fh = self._fh, None
+        if fh is None:
+            return
+        try:
+            if os.name == "nt":
+                import msvcrt
+
+                fh.seek(0)
+                msvcrt.locking(fh.fileno(), msvcrt.LK_UNLCK, 1)
+            else:
+                import fcntl
+
+                fcntl.flock(fh.fileno(), fcntl.LOCK_UN)
+        except OSError:
+            pass
+        finally:
+            fh.close()
+
+
+def open_cache(path: Path, *, cancelled: Callable[[], bool] = lambda: False,
+               waiting: Callable[[], None] | None = None, fresh: bool = False) -> Cache | None:
+    """A run's cache file, opened once the book's lock (:class:`BookLock`) is held: a sweep or another run of the
+    same book is waited for (``waiting`` is told). The lock is released by :meth:`Cache.close`. None when cancelled
+    while waiting. ``fresh``: forget the saved replies first."""
+    lock = BookLock(path)
+    if not lock.acquire(cancelled=cancelled, waiting=waiting):
+        return None
+    try:
+        if fresh:
+            Path(path).unlink(missing_ok=True)
+        return Cache(path, lock=lock)
+    except BaseException:
+        lock.release()
+        raise
 
 
 def extract_json(text: str) -> dict:
@@ -379,11 +592,33 @@ class Runner:
 
     def __init__(self, llm, model: str, cache: Cache, tries: int = 2,
                  cancelled: Callable[[], bool] = lambda: False, sleep: Callable[[float], None] = time.sleep,
-                 budget=None):
+                 budget=None, clock: Callable[[], float] = time.time):
         self.llm, self.model, self.cache, self.tries = llm, model, cache, tries
-        self.cancelled, self.sleep = cancelled, sleep
+        self.cancelled, self.sleep, self.clock = cancelled, sleep, clock
         self.budget = budget  # folivox.markup_cost.Budget: counts what the calls cost and stops at a spending cap
         self.calls = self.cached = self.failures = 0
+        # a Message Batch sent (its id, the estimate the cap was checked with) and collected (its id, what its replies
+        # cost, as folivox.markup_cost.Usage at the full price): whoever started a run pays for its batches
+        self.on_sent: Callable[[str, float | None], None] | None = None
+        self.on_collected: Callable[[str, object], None] | None = None
+
+    def frozen(self, unit: str, build: Callable[[], str]) -> str:
+        """The prompt of a paid unit (``unit`` names it and the reading it belongs to): the one it was first asked
+        with, else ``build()``, written down before it is asked. A unit's prompt can change once an earlier unit's
+        answer is applied (a window that met a new character changes the list the next ones are shown); asking
+        the first prompt again keeps a resumed run from paying twice for what it already asked."""
+        key = hashlib.sha1("\x1f".join((PROMPT_VERSION, self.model, unit)).encode()).hexdigest()
+        held = self.cache.asked(key)
+        if held is not None:
+            try:
+                d = json.loads(held)
+                return Prompt(d["text"], [(str(x), bool(m)) for x, m in d.get("blocks", [])])
+            except (ValueError, KeyError, TypeError):
+                pass
+        prompt = build()
+        self.cache.ask_as(key, json.dumps({"text": str(prompt), "blocks": list(getattr(prompt, "blocks", ()))},
+                                          ensure_ascii=False))
+        return prompt
 
     def _wait(self, seconds: float) -> None:
         """Sleep in short steps so a cancel is noticed."""
@@ -432,17 +667,178 @@ class Runner:
                 break
         raise last
 
+    BATCH_POLL = 15.0  # seconds between looks at a running Message Batch
+
+    def key(self, system: str, prompt: str) -> str:
+        return hashlib.sha1("\x1f".join((PROMPT_VERSION, self.model, system, str(prompt))).encode()).hexdigest()
+
+    def ask_batch(self, items: list[tuple], waiting: Callable[[str], None] | None = None) -> list | None:
+        """Answers to independent requests ``(system, prompt, validate[, JSON schema])`` sent as one Message Batch
+        (the llm's ``batch_submit`` / ``batch_status`` / ``batch_results``): each the dict ``validate`` returned, or
+        the ValueError the request ended with. Replies already in the cache are not asked again; one the batch could
+        not give (errored, expired, unusable, short) is asked again on its own with :meth:`ask`, once every usable
+        answer of the batch is in the cache; a short answer (:class:`ShortReply`) stands when the retries do no
+        better. None when the run was cancelled while the batch ran: its id stays in the cache file and the next run
+        (or a sweep, :func:`collect_batches`) collects it."""
+        keys = [self.key(it[0], it[1]) for it in items]
+        out: list = [None] * len(items)
+        todo = []
+        seen: dict[str, str | None] = {}  # what the cache held for each key asked (_batch looks again before sending)
+        for i, ((_s, _p, validate, *_), key) in enumerate(zip(items, keys, strict=True)):
+            hit = seen[key] = self.cache.get(key)
+            if hit is not None:
+                try:
+                    out[i] = validate(extract_json(hit))
+                    self.cached += 1
+                    continue
+                except (ValueError, KeyError, TypeError, AttributeError):  # a batch reply is stored unchecked
+                    pass
+            todo.append(i)
+        if not todo:
+            return out
+        replies = self._batch([(keys[i], *items[i][:2], items[i][3] if len(items[i]) > 3 else None) for i in todo],
+                              waiting, seen)
+        if replies is None:
+            return None
+        again: dict[int, ShortReply | None] = {}  # asked again on its own, with the batch's short answer if it gave one
+        for i in todo:  # every usable answer is kept before any is asked again (a retry can stop at the cap)
+            reply = replies.get(keys[i])
+            short = None
+            if isinstance(reply, str):
+                try:
+                    out[i] = items[i][2](extract_json(reply))
+                    self.cache.put(keys[i], reply)
+                    continue
+                except ShortReply as e:
+                    short = e
+                except (ValueError, KeyError, TypeError, AttributeError):
+                    pass
+            again[i] = short
+        for i, short in again.items():
+            system, prompt, validate, *schema = items[i]
+            try:  # one at a time, with the usual retries
+                out[i] = self.ask(system, prompt, validate, schema=schema[0] if schema else None)
+            except ShortReply as e:  # the most complete of the batch's answer and the retries
+                out[i] = e if short is None or len(e.missing) < len(short.missing) else short
+            except ValueError as e:
+                out[i] = short if short is not None else e
+        return out
+
+    def _settle(self, keys: list[str], waiting) -> bool:
+        """Decide every send of a batch holding one of ``keys`` that ended without an answer (:func:`reconcile`):
+        found, it is waited for like any batch; not found after the grace, its keys are sent again. Waits while it
+        cannot tell; False when the run was cancelled meanwhile."""
+        while True:
+            groups = self.cache.sending(keys)
+            if not groups or not reconcile(self.cache, self.llm, groups, self.clock()):
+                return True
+            if self.cancelled():
+                return False
+            if waiting:
+                waiting("looking for a batch whose sending was cut off")
+            self._wait(self.BATCH_POLL)
+            if self.cancelled():
+                return False
+
+    def _batch(self, reqs: list[tuple[str, str, str, dict | None]], waiting,
+               seen: dict[str, str | None] | None = None) -> dict | None:
+        """Raw replies (or exceptions) by key for ``(key, system, prompt, schema)``: from a batch sent earlier and still
+        uncollected, else from a new one. Every billed reply is counted at the batch price.
+
+        The keys are written to the cache before the batch is sent and given its id in the same transaction that
+        drops them, so a send whose answer is lost is found again (:meth:`_settle`) rather than sent twice. Right
+        before sending, the cache is read again: a reply stored since ``seen`` (what the caller read) is used, not
+        asked for again."""
+        seen = seen or {}
+        sent = {key: len(system) + len(prompt) for key, system, prompt, _ in reqs}
+        replies: dict = {}
+        while True:
+            if not self._settle([k for k in sent if k not in replies], waiting):
+                return None
+            pending: dict[str, list[str]] = {}
+            new = []
+            for key, system, prompt, schema in reqs:
+                if key in replies:
+                    continue
+                bid = self.cache.pending(key)
+                if bid:
+                    pending.setdefault(bid, []).append(key)
+                else:
+                    new.append((key, system, prompt, schema))
+            if new and self.budget is not None:
+                self.budget.check(sum(sent[k] for k, *_ in new), calls=len(new), batch=True)
+            for req in list(new):  # stored meanwhile (by a sweep, say): never sent again
+                hit = self.cache.get(req[0])
+                if hit is not None and hit != seen.get(req[0]):
+                    replies[req[0]] = hit
+                    new.remove(req)
+            if new:
+                keys = [k for k, *_ in new]
+                grp = self.cache.begin_send(keys, self.clock())
+                try:
+                    bid = self.llm.batch_submit([(key, prompt, system, schema) for key, system, prompt, schema in new])
+                except BatchSubmitUnknown:  # perhaps created: the write-ahead stays and the next look settles it
+                    self.calls += len(new)
+                    continue
+                except Exception:  # refused: nothing to look for
+                    self.cache.drop_send(grp)
+                    raise
+                self.cache.sent(grp, bid, self.clock())
+                self.calls += len(new)
+                pending[bid] = keys
+            again = False  # a batch adopted on trial proved to be another's: its keys are settled again
+            for bid in pending:
+                try:
+                    while True:
+                        try:
+                            status = self.llm.batch_status(bid)
+                        except ConnectionError:
+                            status = "unreachable"
+                        if status == "ended":
+                            break
+                        if self.cancelled():
+                            return None
+                        if waiting:
+                            waiting(status)
+                        self._wait(self.BATCH_POLL)
+                        if self.cancelled():
+                            return None
+                    results = self.llm.batch_results(bid)
+                except BatchGone as e:
+                    trial = self.cache.on_trial(bid)
+                    if trial is not None:
+                        self.cache.reject(trial[0], bid)
+                        again = True
+                    else:  # its answers are asked again on their own
+                        _log(logging.ERROR, f"markup batch lost: {bid}: {e}")
+                        self.cache.collected(bid)
+                    continue
+                if not prove(self.cache, bid, results):
+                    again = True
+                    continue
+                for key, (reply, usage) in results.items():
+                    if self.budget is not None and (usage or isinstance(reply, str)):
+                        self.budget.record(usage, sent.get(key, 0), len(reply) if isinstance(reply, str) else 0,
+                                           batch=True)
+                    if key in sent:
+                        replies[key] = reply
+                    elif isinstance(reply, str):  # asked by an earlier run in another state: kept for a later window
+                        self.cache.put(key, reply)
+                self.cache.collected(bid)
+            if not again:
+                return replies
+
     def ask(self, system: str, prompt: str, validate: Callable[[dict], dict], schema: dict | None = None) -> dict:
         """Reply parsed and checked by ``validate`` (which raises ValueError on a bad one). ``schema``: the JSON shape
         the prompt asks for, for a backend that can enforce it (structured outputs)."""
-        key = hashlib.sha1("\x1f".join((PROMPT_VERSION, self.model, system, str(prompt))).encode()).hexdigest()
+        key = self.key(system, prompt)
         hit = self.cache.get(key)
         if hit is not None:
             try:
                 out = validate(extract_json(hit))
                 self.cached += 1
                 return out
-            except ValueError:
+            except (ValueError, KeyError, TypeError, AttributeError):  # a batch reply is stored unchecked
                 pass
         last: Exception | None = None
         best: ShortReply | None = None  # the most complete of the short replies, never cached
@@ -484,6 +880,206 @@ class Runner:
         if best is not None:
             raise best
         raise ValueError(f"no usable answer after {self.tries} tries: {last}")
+
+
+# -- Message Batches no run is waiting for ------------------------------------------------------------------------
+
+RECONCILE_GRACE = 600.0  # seconds after a send that ended without an answer before it is taken as never created
+RECONCILE_SLACK = 120.0  # a batch created up to this long before the write-ahead (clocks differ) may still be it
+BATCH_WARN_DAYS = 14  # a batch still uncollected this long after it was sent is reported on every sweep
+
+
+def _log(level: int, msg: str) -> None:
+    from folivox import diag
+
+    diag.event(msg, level)
+
+
+def reconcile(cache: Cache, llm, groups: dict[str, tuple[float, list[str]]], now: float) -> list[str]:
+    """Settle sends of a batch that ended without an answer (``groups`` from :meth:`Cache.sending`); the groups
+    still open come back. A group's batch is looked for among the batches created since shortly before the group was
+    written with as many requests, not known to this cache and not already rejected for it, the one created closest to
+    the send first. It is adopted on trial (:meth:`Cache.adopt`): its keys wait for it like any batch, and its results
+    decide (:func:`prove`). With no such batch left more than :data:`RECONCILE_GRACE` after the send, it was never
+    created: the keys are sent again. A group waiting on trial is not open here: its batch is waited for.
+
+    Another book's batch of the same size, adopted on trial, costs nothing: the custom ids are hashes of the
+    requests, so its replies are kept in the cache as replies asked by an earlier run, and it is rejected for the
+    group, which is looked for again without it."""
+    groups = {g: v for g, v in groups.items() if not cache.trying(g)}
+    if not groups:
+        return []
+    try:
+        found = llm.batch_list(min(at for at, _ in groups.values()) - RECONCILE_SLACK)
+    except ConnectionError:  # cannot tell: nothing is decided
+        return list(groups)
+    taken: set[str] = set()
+    still = []
+    for grp, (at, keys) in sorted(groups.items(), key=lambda g: g[1][0]):
+        rejected = cache.rejected(grp)
+        fits = [b for b in found if b[1] >= at - RECONCILE_SLACK and b[2] == len(keys) and b[0] not in taken
+                and b[0] not in rejected and not cache.known(b[0])]
+        if fits:
+            match = min(fits, key=lambda b: abs(b[1] - at))
+            taken.add(match[0])
+            cache.adopt(grp, match[0], match[1])
+        elif now - at > RECONCILE_GRACE:
+            cache.drop_send(grp)
+        else:
+            still.append(grp)
+    return still
+
+
+def prove(cache: Cache, batch: str, results: dict) -> bool:
+    """Whether an ended batch's ``results`` may be taken as this cache's. A batch on trial (:func:`reconcile`) is
+    its group's only when it answers exactly the group's keys: then the group is sent as that batch. Otherwise its
+    text replies are kept under their keys (harmless: the keys are hashes of the requests) and it is rejected for the
+    group. A batch not on trial is this cache's own."""
+    trial = cache.on_trial(batch)
+    if trial is None:
+        return True
+    grp, at = trial
+    if set(results) == cache.group_keys(grp):
+        cache.sent(grp, batch, at)
+        return True
+    for key, (reply, _usage) in results.items():
+        if isinstance(reply, str):
+            cache.put(key, reply)
+    cache.reject(grp, batch)
+    return False
+
+
+@dataclass
+class Sweep:
+    """What :func:`collect_batches` did: batches collected, still waiting (running, or not reachable now) and lost
+    (the provider no longer has them); replies kept and what they cost (USD, estimated; None without a price); books
+    skipped because a run held them (:func:`sweep`)."""
+
+    collected: int = 0
+    waiting: int = 0
+    lost: int = 0
+    replies: int = 0
+    usd: float | None = 0.0
+    skipped: int = 0
+
+    def add(self, other: Sweep) -> None:
+        self.collected += other.collected
+        self.waiting += other.waiting
+        self.lost += other.lost
+        self.replies += other.replies
+        self.skipped += other.skipped
+        self.usd = None if self.usd is None or other.usd is None else self.usd + other.usd
+
+
+def collect_batches(path: Path, llm, log: Callable[[int, str], None] = _log, *, book: str | None = None, price=None,
+                    clock: Callable[[], float] = time.time) -> Sweep:
+    """Collect the Message Batches of one cache file without a run (the caller holds the book's lock, as
+    :func:`sweep` does): settle its cut-off sends (:func:`reconcile`), then for every batch not collected yet, keep
+    each text reply of an ended one under its key and only then cross it off (a crash in between downloads it again).
+    A batch adopted on trial that proves to be another's (:func:`prove`) is rejected and the send looked for again.
+    A batch the provider no longer has is crossed off and logged at ERROR; one still uncollected
+    :data:`BATCH_WARN_DAYS` after it was sent is logged at WARNING every time. ``book``: the name the log lines give
+    (default: from the file name); ``price`` (:class:`folivox.markup_cost.Price`) estimates what the kept replies
+    cost, at the batch price."""
+    from folivox import markup_cost as mc
+
+    name = book or Path(path).name.removesuffix(".llm-cache.sqlite")
+    out, spent, trouble = Sweep(), mc.Usage(), ""
+    cache = Cache(Path(path))
+    try:
+        now = clock()
+        looked: set[str] = set()
+        for _ in range(20):  # a rejected trial batch sends the search round again, without it
+            again = False
+            try:
+                open_groups = len(reconcile(cache, llm, cache.sending(), now))
+            except LLMError as e:
+                open_groups, trouble = len(cache.sending()), str(e)
+            for bid, n, at in cache.pending_batches(now):
+                if bid in looked:
+                    continue
+                looked.add(bid)
+                days = int((now - at) // 86400)
+                try:
+                    status = llm.batch_status(bid)
+                    results = llm.batch_results(bid) if status == "ended" else None
+                except BatchGone as e:
+                    trial = cache.on_trial(bid)
+                    if trial is not None:  # it was not this book's to lose
+                        cache.reject(trial[0], bid)
+                        again = True
+                        continue
+                    log(logging.ERROR, f"markup batch lost: {bid}, {n} requests, {days} days old, {name}: {e}")
+                    cache.collected(bid)
+                    out.lost += 1
+                    continue
+                except (ConnectionError, LLMError) as e:
+                    results, trouble = None, str(e)
+                if results is None:
+                    out.waiting += 1
+                    if now - at > BATCH_WARN_DAYS * 86400:
+                        log(logging.WARNING, f"markup batch uncollected: {bid}, {n} requests, {days} days old, {name}")
+                    continue
+                if not prove(cache, bid, results):  # another's: its replies are kept, the send looked for again
+                    again = True
+                    continue
+                for key, (reply, usage) in results.items():
+                    if isinstance(reply, str):
+                        cache.put(key, reply)
+                        out.replies += 1
+                    if usage:
+                        spent.add(usage)
+                cache.collected(bid)
+                out.collected += 1
+            if not again:
+                break
+        out.waiting += open_groups
+    finally:
+        cache.close()
+    if trouble:
+        log(logging.WARNING, f"markup batches of {name} could not all be checked: {trouble}")
+    out.usd = price.usd(spent) * mc.BATCH_PRICE if price is not None else None
+    return out
+
+
+def has_uncollected(path: Path) -> bool:
+    """Whether a cache file holds batches not collected yet or sends not settled, read without changing it."""
+    try:
+        db = sqlite3.connect(f"file:{Path(path).as_posix()}?mode=ro", uri=True)
+    except sqlite3.Error:
+        return False
+    try:
+        tables = {r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+        return any(db.execute(f"SELECT 1 FROM {t} LIMIT 1").fetchone() for t in ("batches", "sending") if t in tables)
+    except sqlite3.Error:
+        return False
+    finally:
+        db.close()
+
+
+def sweep(books: Iterable[tuple[Path, str]], llm, log: Callable[[int, str], None] = _log, *, price=None,
+          clock: Callable[[], float] = time.time, wait: float = 0.0) -> Sweep:
+    """:func:`collect_batches` over ``(cache file, book name)`` pairs, each under the book's lock (:class:`BookLock`):
+    a book a run holds for longer than ``wait`` seconds is skipped (that run collects its own batches) and logged.
+    Then one INFO line with the counts (and one with what the kept replies cost, which no run's spending cap counts)."""
+    total = Sweep()
+    for path, name in books:
+        lock = BookLock(path)
+        if not lock.acquire(timeout=wait):
+            log(logging.INFO, f"markup batches of {name} skipped: a markup run is working on this book")
+            total.skipped += 1
+            continue
+        try:
+            total.add(collect_batches(path, llm, log, book=name, price=price, clock=clock))
+        except Exception as e:  # noqa: BLE001 — one unreadable file must not stop the others
+            log(logging.ERROR, f"markup batches of {name} could not be swept: {e}")
+        finally:
+            lock.release()
+    log(logging.INFO, f"markup batches swept: {total.collected} collected, {total.waiting} waiting, {total.lost} lost")
+    if total.replies:
+        cost = f"≈ ${total.usd:.4f} at the batch price" if total.usd is not None else "price not known"
+        log(logging.INFO, f"markup batch replies kept: {total.replies}, {cost}, outside any run's spending cap")
+    return total
 
 
 # -- windows --------------------------------------------------------------------------------------------------
@@ -631,10 +1227,61 @@ def relevant_for(bible: Bible, window_text: str, recent: list[str]) -> list[Char
     return out[:MAX_RELEVANT]
 
 
+def _check_analysis(d: dict) -> dict:
+    if not isinstance(d.get("characters"), list):
+        raise ValueError("no characters list")
+    return d
+
+
+def _read_window(bible: Bible, w: Window, out: dict, narr: dict[str, int]) -> list[str]:
+    """Fold one window's answer into the bible; the names of the characters it reported (the next window's context)."""
+    person = str(out.get("narration_person", ""))
+    narr[person] = narr.get(person, 0) + 1
+    recent = []
+    for e in out["characters"]:
+        if isinstance(e, dict):
+            c = bible.merge(e, w.chapter)
+            if c:
+                recent.append(c.name)
+    return recent
+
+
+def _narration(bible: Bible, narr: dict[str, int]) -> None:
+    if narr:
+        top = max(narr, key=narr.get)
+        bible.narration = top if top in ("first", "third", "mixed") else bible.narration
+
+
+def merge_bibles(bible: Bible, others: list[Bible]) -> Bible:
+    """Fold bibles read side by side (one per strand of the book) into ``bible``: a character is the same person as
+    one already there when :meth:`Bible.find` matches its name, or one of its aliases unless their full names differ
+    (:func:`other_person`), and is folded in with :func:`merge_characters`. A pair missed here is left to
+    :func:`join_same_people`; a wrong join could not be undone."""
+    for other in others:
+        for c in other.characters:
+            keep = bible.find(c.name, c.gender) or next((x for x in (bible.find(a, c.gender) for a in c.aliases)
+                                                         if x and not other_person(x, c.name)), None)
+            if keep is None:
+                c.id = 0
+                bible.characters.append(c)
+            else:
+                had = keep.id
+                merge_characters(bible, keep, c)
+                keep.id = had
+    return bible
+
+
 def analyse(chapters: list, lang: str, runner: Runner, bible: Bible | None = None, *, max_windows: int | None = None,
             save: Callable[[Bible], None] | None = None, progress: Progress | None = None,
-            cancelled: Callable[[], bool] = lambda: False, window_chars: int = WINDOW_CHARS) -> Bible:
-    """Read the book once and fill the character bible. Resumable: windows done before are skipped."""
+            cancelled: Callable[[], bool] = lambda: False, window_chars: int = WINDOW_CHARS,
+            strands: int = 0) -> Bible:
+    """Read the book once and fill the character bible. Resumable: windows done before are skipped.
+
+    ``strands``: 0 reads one window at a time, each with the characters met so far. N > 0 reads through the
+    provider's Message Batches (half the price, minutes per round): the windows left are cut into N strands of
+    consecutive windows, every round sends the next window of each strand in one batch, each strand builds its own
+    bible as it goes, and once all are read the strand bibles are merged (:func:`merge_bibles`) and the model is
+    asked which names are one person (:func:`join_same_people`, as the consolidate pass asks)."""
     bible = bible or Bible()
     bible.lang, bible.model = lang, runner.model
     wins = windows(chapters, window_chars, only_speech=False)
@@ -648,46 +1295,74 @@ def analyse(chapters: list, lang: str, runner: Runner, bible: Bible | None = Non
         bible.done_windows = bible.total_windows = 0  # (the characters are kept); the window lists differ
     bible.sampled = sampled
     bible.total_windows = len(wins)
-    recent: list[str] = []
-    narr: dict[str, int] = {}
-    for n, w in enumerate(wins):
-        if cancelled():
-            break
-        if n < bible.done_windows:
-            continue
+    lang_name = LANG_NAMES.get(lang, lang)
+
+    def request(b: Bible, w: Window, recent: list[str]) -> Prompt:
         text = w.text()
-        prompt = analyse_prompt(lang=LANG_NAMES.get(lang, lang), hints=QUOTE_HINTS,
-                                known=_known(bible, relevant_for(bible, text, recent)), text=text)
+        return analyse_prompt(lang=lang_name, hints=QUOTE_HINTS, known=_known(b, relevant_for(b, text, recent)),
+                              text=text)
 
-        def check(d: dict) -> dict:
-            if not isinstance(d.get("characters"), list):
-                raise ValueError("no characters list")
-            return d
+    if strands and bible.done_windows < len(wins):
+        if not getattr(runner.llm, "batches", False):
+            raise LLMError("Batch mode needs a provider that has Message Batches (--llm anthropic).")
+        start = bible.done_windows
+        groups = [[start + i for i in g] for g in strands_of(len(wins) - start, strands)]
+        parts = [Bible(lang) for _ in groups]
+        recents: list[list[str]] = [[] for _ in groups]
+        narr: dict[str, int] = {}
+        rounds = max((len(g) for g in groups), default=0)
+        done = 0
+        for r in range(rounds):
+            live = [i for i, g in enumerate(groups) if r < len(g)]
+            if cancelled():
+                return bible  # nothing merged: the next run asks again (the replies are in the cache)
 
-        try:
-            out = runner.ask(ANALYSE_SYSTEM, prompt, check, schema=ANALYSE_SCHEMA)
-        except ValueError as e:
+            def waiting(status: str, r=r, live=live, done=done) -> None:
+                if progress:
+                    progress("analyse", start + done, len(wins),
+                             f"round {r + 1}/{rounds}: {len(live)} windows in a batch, {status}")
+
+            outs = runner.ask_batch([(ANALYSE_SYSTEM, request(parts[i], wins[groups[i][r]], recents[i]),
+                                      _check_analysis, ANALYSE_SCHEMA) for i in live], waiting=waiting)
+            if outs is None:
+                return bible
+            for i, out in zip(live, outs, strict=True):
+                if not isinstance(out, Exception):
+                    recents[i] = _read_window(parts[i], wins[groups[i][r]], out, narr)
+            done += len(live)
             if progress:
-                progress("analyse", n + 1, len(wins), f"window {n + 1} skipped: {e}")
+                progress("analyse", start + done, len(wins),
+                         f"round {r + 1}/{rounds}: {sum(len(p.characters) for p in parts)} characters in "
+                         f"{len(parts)} strands")
+        merge_bibles(bible, parts)
+        if len(parts) > 1:  # the strands may know one person under different names: the consolidate pass's question
+            join_same_people(lang, bible, runner)
+        _narration(bible, narr)
+        bible.done_windows = len(wins)
+    else:
+        recent: list[str] = []
+        narr = {}
+        for n, w in enumerate(wins):
+            if cancelled():
+                break
+            if n < bible.done_windows:
+                continue
+            try:
+                out = runner.ask(ANALYSE_SYSTEM, request(bible, w, recent), _check_analysis, schema=ANALYSE_SCHEMA)
+            except ValueError as e:
+                if progress:
+                    progress("analyse", n + 1, len(wins), f"window {n + 1} skipped: {e}")
+                bible.done_windows = n + 1
+                if save:
+                    save(bible)
+                continue
+            recent = _read_window(bible, w, out, narr)
             bible.done_windows = n + 1
+            _narration(bible, narr)
             if save:
                 save(bible)
-            continue
-        narr[str(out.get("narration_person", ""))] = narr.get(str(out.get("narration_person", "")), 0) + 1
-        recent = []
-        for e in out["characters"]:
-            if isinstance(e, dict):
-                c = bible.merge(e, w.chapter)
-                if c:
-                    recent.append(c.name)
-        bible.done_windows = n + 1
-        if narr:
-            top = max(narr, key=narr.get)
-            bible.narration = top if top in ("first", "third", "mixed") else bible.narration
-        if save:
-            save(bible)
-        if progress:
-            progress("analyse", n + 1, len(wins), f"{len(bible.characters)} characters")
+            if progress:
+                progress("analyse", n + 1, len(wins), f"{len(bible.characters)} characters")
     bible.assign_ids()
     if save:
         save(bible)
@@ -752,6 +1427,41 @@ def merge_characters(bible: Bible, keep: Character, other: Character) -> None:
     bible.characters = [c for c in bible.characters if c is not other]
 
 
+def join_same_people(lang: str, bible: Bible, runner: Runner) -> bool:
+    """Ask the model which of the characters are one person under several names and fold each group into the one with
+    the most lines (never two of known, different genders). False when there were too few characters to ask about."""
+    names = [c for c in bible.characters if c.lines > 0 or c.role == "main"]
+    if len(names) < 3:
+        return False
+    rows = json.dumps([{"name": c.name, "aliases": c.aliases[:5], "gender": c.gender or "?", "lines": c.lines}
+                       for c in names[:60]], ensure_ascii=False)
+    try:
+        out = runner.ask(CONSOLIDATE_SYSTEM, MERGE_PROMPT.format(lang=LANG_NAMES.get(lang, lang), rows=rows),
+                         _same_list, schema=SAME_SCHEMA)
+    except ValueError:
+        out = {"same": []}
+    for group in out["same"]:
+        found: dict[int, tuple[Character, list[str]]] = {}  # each character with the names that found it
+        for n in (str(x) for x in group if isinstance(x, str)):
+            hits = [c for c in bible.characters if c.matches(n)]
+            if len(hits) > 1:  # a name two characters share (a first name) points at neither
+                continue
+            c = hits[0] if hits else bible.find(n)
+            if c:
+                found.setdefault(id(c), (c, []))[1].append(n)
+        if len(found) < 2:
+            continue
+        keep, keep_by = max(found.values(), key=lambda f: f[0].lines)
+        for other, by in list(found.values()):
+            if other is keep or (keep.gender and other.gender and keep.gender != other.gender):
+                continue
+            # two different full names are one person only when the model named both in full
+            if other_person(keep, other.name) and not (_full(by) and _full(keep_by)):
+                continue
+            merge_characters(bible, keep, other)
+    return True
+
+
 def _snippets(chapters: list, c: Character, n: int = 8, width: int = 320) -> list[str]:
     """Up to ``n`` paragraphs that name the character, spread over the whole book."""
     keys = [norm_name(x) for x in c.names() if len(norm_name(x)) >= 3]
@@ -773,34 +1483,7 @@ def consolidate(chapters: list, lang: str, bible: Bible, runner: Runner, *, max_
     """After the whole book is read: join the names that are one person, then look again, with passages from all
     over the book, at every character whose gender or age is still a guess."""
     if not cancelled() and bible.joined_at != bible.done_windows:  # once per reading: a resume doesn't ask again
-        names = [c for c in bible.characters if c.lines > 0 or c.role == "main"]
-        if len(names) >= 3:
-            rows = json.dumps([{"name": c.name, "aliases": c.aliases[:5], "gender": c.gender or "?", "lines": c.lines}
-                               for c in names[:60]], ensure_ascii=False)
-            try:
-                out = runner.ask(CONSOLIDATE_SYSTEM, MERGE_PROMPT.format(lang=LANG_NAMES.get(lang, lang), rows=rows),
-                                 _same_list, schema=SAME_SCHEMA)
-            except ValueError:
-                out = {"same": []}
-            for group in out["same"]:
-                found: dict[int, tuple[Character, list[str]]] = {}  # each character with the names that found it
-                for n in (str(x) for x in group if isinstance(x, str)):
-                    hits = [c for c in bible.characters if c.matches(n)]
-                    if len(hits) > 1:  # a name two characters share (a first name) points at neither
-                        continue
-                    c = hits[0] if hits else bible.find(n)
-                    if c:
-                        found.setdefault(id(c), (c, []))[1].append(n)
-                if len(found) < 2:
-                    continue
-                keep, keep_by = max(found.values(), key=lambda f: f[0].lines)
-                for other, by in list(found.values()):
-                    if other is keep or (keep.gender and other.gender and keep.gender != other.gender):
-                        continue
-                    # two different full names are one person only when the model named both in full
-                    if other_person(keep, other.name) and not (_full(by) and _full(keep_by)):
-                        continue
-                    merge_characters(bible, keep, other)
+        if join_same_people(lang, bible, runner):
             bible.assign_ids()
         bible.joined_at = bible.done_windows
         if save:
@@ -1160,6 +1843,7 @@ def second_opinion(chapters: list, lang: str, bible: Bible, runner: Runner, mark
     Returns (settled, still doubtful)."""
     todo = [(ci, dict(r)) for ci, cm in sorted(markup.chapters.items()) for r in cm.review]
     others = other_languages(chapters, lang) if todo else []
+    reading = f"{bible.done_windows}/{bible.total_windows}/{int(bible.sampled)}"
     settled = 0
     by_name = {c.id: c.name for c in bible.characters if c.id}
     for i, (ci, r) in enumerate(todo):
@@ -1178,10 +1862,15 @@ def second_opinion(chapters: list, lang: str, bible: Bible, runner: Runner, mark
         before = "\n".join(spoke(j) for j in range(max(0, b - 6), b)) or "(none)"
         after = "\n".join(f"[B{j}] {ch.blocks[j].text[:220]}"
                           for j in range(b + 1, min(len(ch.blocks), b + 3))) or "(none)"
-        relevant = speakers_for(bible, text + " " + before, [], _caches(runner))
-        note = PARTS_NOTE.format(b=b, why=_why(r), before=before, after=after)
-        prompt = parts_prompt(lang, others, hints=QUOTE_HINTS, person=bible.narration or "third",
-                              speakers=_speakers_json(bible, relevant), recent=note, text=parts_text([(b, text)]))
+
+        def build(text=text, before=before, after=after, b=b, r=r) -> Prompt:
+            relevant = speakers_for(bible, text + " " + before, [], _caches(runner))
+            note = PARTS_NOTE.format(b=b, why=_why(r), before=before, after=after)
+            return parts_prompt(lang, others, hints=QUOTE_HINTS, person=bible.narration or "third",
+                                speakers=_speakers_json(bible, relevant), recent=note, text=parts_text([(b, text)]))
+
+        # once per reading: a neighbour settled since changes the context, not the question already paid for
+        prompt = runner.frozen("\x1f".join(("again", reading, str(ci), str(b), _why(r), text)), build)
 
         def check(d: dict) -> dict:
             if not isinstance(d.get("blocks"), list):
@@ -1234,13 +1923,53 @@ def sync_speakers(markup: mk.Markup, bible: Bible) -> None:
         sp.notes = sp.notes or c.traits
 
 
+BATCH_READ_STRANDS = 8  # batch mode's reading strands: few and long, each builds its own character list
+BATCH_MARK_STRANDS = 20  # batch mode's marking strands
+BATCH_ROUND_SECONDS = 330  # a Message Batches round took about five and a half minutes, whatever its size (2026-11)
+
+
+@dataclass
+class _Strand:
+    """Consecutive windows marked in order, with their own recent context (batch mode runs several side by side)."""
+
+    wins: list[int]
+    before: str = ""  # the paragraphs just before the first window, without speakers (a strand that starts mid-book)
+    names: list[str] = field(default_factory=list)
+    ctx: list[str] = field(default_factory=list)
+
+
+def strands_of(n: int, k: int) -> list[list[int]]:
+    """Window numbers 0..n-1 cut into at most ``k`` contiguous strands of nearly equal length."""
+    k = max(1, min(k, n))
+    size, extra = divmod(n, k)
+    out, start = [], 0
+    for i in range(k):
+        end = start + size + (1 if i < extra else 0)
+        out.append(list(range(start, end)))
+        start = end
+    return [g for g in out if g]
+
+
+def _context_before(w: Window) -> str:
+    """The context for a strand's first window: the last paragraphs of the window before it, speakers not yet known."""
+    lines = [f"{t[:140]} -> ?" for _b, t in w.blocks[-4:]]
+    return "Context, the previous paragraphs (who spoke them is not known yet):\n" + "\n".join(lines) + "\n"
+
+
 def annotate(chapters: list, lang: str, bible: Bible, runner: Runner, markup: mk.Markup | None = None, *,
              expression_tags: bool = False, chapter_filter: set[int] | None = None,
              save: Callable[[mk.Markup, Bible], None] | None = None, progress: Progress | None = None,
              cancelled: Callable[[], bool] = lambda: False, window_chars: int = WINDOW_CHARS,
              depth: int = 2, method: str | None = None,
-             max_windows: int | None = None, other_langs: list[str] | None = None) -> tuple[mk.Markup, AnnotateStats]:
+             max_windows: int | None = None, other_langs: list[str] | None = None,
+             strands: int = 0) -> tuple[mk.Markup, AnnotateStats]:
     """Mark who speaks in every paragraph with speech. Existing spans in the paragraphs processed are replaced.
+
+    ``strands``: 0 asks one window at a time, each with the speakers of the window before as context. N > 0 sends the
+    windows through the provider's Message Batches (half the price, minutes per round): they are cut into N strands of
+    consecutive windows and every round sends the next window of each strand in one batch; a strand carries its own
+    context, and one that starts mid-book is shown the paragraphs before it without speakers. N = 1 asks exactly what
+    the one-at-a-time run asks.
 
     ``method``: "parts" (the default: the paragraph is cut here and the model only says which parts each character
     speaks; no expression tags) or "text" (the model repeats each paragraph with markers; used with expression tags)."""
@@ -1259,30 +1988,12 @@ def annotate(chapters: list, lang: str, bible: Bible, runner: Runner, markup: mk
     tags_known = mk.known_tags() if expression_tags else set()
     tag_list = _tag_list() if expression_tags else ""
     others = other_languages(chapters, lang) if by_parts and other_langs is None else list(other_langs or ())
-    recent_names: list[str] = []
-    recent_ctx: list[str] = []
 
-    last_window = {w.chapter: n for n, w in enumerate(wins)}
-    for n, w in enumerate(wins):
-        if cancelled():
-            break
-        text = w.text()
-        relevant = speakers_for(bible, text, recent_names, _caches(runner))
-        recent = ""
-        if recent_ctx:
-            recent = "Context, the previous paragraphs and who spoke them:\n" + "\n".join(recent_ctx[-4:]) + "\n"
-        if by_parts:
-            prompt = parts_prompt(lang, others, hints=QUOTE_HINTS, person=bible.narration or "third",
-                                  speakers=_speakers_json(bible, relevant), recent=recent, text=parts_text(w.blocks))
-        else:
-            prompt = annotate_prompt(
-                lang=LANG_NAMES.get(lang, lang), hints=QUOTE_HINTS, person=bible.narration or "third",
-                speakers=_speakers_json(bible, relevant), recent=recent, text=text,
-                expression=EXPRESSION_RULES.format(tags=tag_list) if expression_tags else "")
-        originals = dict(w.blocks)
-        must = [b for b, t in w.blocks if DIALOGUE_START.search(t)]  # paragraphs that open with speech
+    def checker(w: Window) -> Callable[[dict], dict]:
+        """A reply must answer every paragraph of the window that opens with speech; a short one raises ShortReply."""
+        must = [b for b, t in w.blocks if DIALOGUE_START.search(t)]
 
-        def check(d: dict, must=must) -> dict:
+        def check(d: dict) -> dict:
             if not isinstance(d.get("blocks"), list):
                 raise ValueError("no blocks list")
             answered = set()
@@ -1296,21 +2007,52 @@ def annotate(chapters: list, lang: str, bible: Bible, runner: Runner, markup: mk
                 raise ShortReply(d, missing)
             return d
 
-        try:
-            out = runner.ask(PARTS_SYSTEM if by_parts else ANNOTATE_SYSTEM, prompt, check)
-        except ShortReply as e:  # asked again and still short: keep what it answered, the rest goes on the list
-            out = e.reply
-            stats.short_windows += 1
-            if progress:
-                progress("annotate", n + 1, len(wins),
-                         f"window {n + 1}: the model left out {len(e.missing)} paragraph(s) with speech")
-        except ValueError:
-            stats.failed_windows += 1
-            stats.blocks += len(w.blocks)
-            stats.fell_back += len(w.blocks)
-            if progress:
-                progress("annotate", n + 1, len(wins), f"window {n + 1}: the narrator reads it")
-            continue
+        return check
+
+    system = PARTS_SYSTEM if by_parts else ANNOTATE_SYSTEM
+
+    reading = f"{bible.done_windows}/{bible.total_windows}/{int(bible.sampled)}"
+
+    def request(w: Window, st: _Strand) -> Prompt:
+        """The prompt window ``w`` was first asked with in this reading, else one from the bible as it is now and the
+        strand's own recent context."""
+        unit = "\x1f".join(("mark", reading, str(by_parts), str(expression_tags), str(w.chapter), w.text()))
+        return runner.frozen(unit, lambda: build(w, st))
+
+    def build(w: Window, st: _Strand) -> Prompt:
+        text = w.text()
+        relevant = speakers_for(bible, text, st.names, _caches(runner))
+        recent = ""
+        if st.ctx:
+            recent = "Context, the previous paragraphs and who spoke them:\n" + "\n".join(st.ctx[-4:]) + "\n"
+        elif st.before:
+            recent = st.before
+        if by_parts:
+            return parts_prompt(lang, others, hints=QUOTE_HINTS, person=bible.narration or "third",
+                                speakers=_speakers_json(bible, relevant), recent=recent, text=parts_text(w.blocks))
+        return annotate_prompt(
+            lang=LANG_NAMES.get(lang, lang), hints=QUOTE_HINTS, person=bible.narration or "third",
+            speakers=_speakers_json(bible, relevant), recent=recent, text=text,
+            expression=EXPRESSION_RULES.format(tags=tag_list) if expression_tags else "")
+
+    def short(n: int, e: ShortReply) -> dict:
+        """Asked again and still short: keep what it answered, the rest goes on the review list."""
+        stats.short_windows += 1
+        if progress:
+            progress("annotate", len(attempted), len(wins),
+                     f"window {n + 1}: the model left out {len(e.missing)} paragraph(s) with speech")
+        return e.reply
+
+    def fail(n: int, w: Window) -> None:
+        stats.failed_windows += 1
+        stats.blocks += len(w.blocks)
+        stats.fell_back += len(w.blocks)
+        if progress:
+            progress("annotate", len(attempted), len(wins), f"window {n + 1}: the narrator reads it")
+
+    def apply(n: int, w: Window, out: dict, st: _Strand) -> None:
+        """Take one window's answer, exactly as a run that asks one window at a time does."""
+        originals = dict(w.blocks)
         # characters the model met for the first time
         found = [x for k in ("new_characters", "updates") if isinstance(out.get(k), list) for x in out[k]]
         for e in found:
@@ -1327,7 +2069,7 @@ def annotate(chapters: list, lang: str, bible: Bible, runner: Runner, markup: mk
         ids = {c.id for c in bible.characters if c.id} | {0}
         by_name = {c.id: c.name for c in bible.characters if c.id}
         seen: set[int] = set()
-        recent_names = []
+        st.names = []
         cm = markup.chapter(w.chapter, chapters[w.chapter].title, mk.chapter_sig(chapters[w.chapter]))
         for item in out["blocks"]:
             try:
@@ -1378,8 +2120,8 @@ def annotate(chapters: list, lang: str, bible: Bible, runner: Runner, markup: mk
             if good_spans or good_marks:
                 stats.marked += 1
                 names = [by_name.get(s.speaker, "narrator") for s in good_spans if s.speaker] or ["narrator"]
-                recent_names += [by_name[s.speaker] for s in good_spans if s.speaker in by_name]
-                recent_ctx.append(f"{original[:140]} -> {', '.join(dict.fromkeys(names))}")
+                st.names += [by_name[s.speaker] for s in good_spans if s.speaker in by_name]
+                st.ctx.append(f"{original[:140]} -> {', '.join(dict.fromkeys(names))}")
         missing = [b for b, _ in w.blocks if b not in seen]
         stats.blocks += len(missing)  # paragraphs the model skipped: the narrator reads them
         stats.unanswered += len(missing)
@@ -1388,14 +2130,80 @@ def annotate(chapters: list, lang: str, bible: Bible, runner: Runner, markup: mk
                 cm.review = [r for r in cm.review if r.get("b") != b] + [{"b": b, "code": "skipped"}]
                 stats.flagged += 1
                 stats.skipped += 1
-        if last_window[w.chapter] == n and not sampled:
-            cm.done = True  # every window of this chapter has been through the model
+        answered.add(n)
         cm.spans.sort(key=lambda s: (s.block, s.start))
         cm.marks.sort(key=lambda m: (m.block, m.at))
+
+    by_chapter: dict[int, list[int]] = {}
+    for n, w in enumerate(wins):
+        by_chapter.setdefault(w.chapter, []).append(n)
+    attempted: set[int] = set()
+    answered: set[int] = set()
+
+    def finish() -> None:
+        """A chapter is done once every one of its windows has been through the model and its last one answered."""
+        if sampled:
+            return
+        for ch, ns in by_chapter.items():
+            if ns[-1] in answered and all(x in attempted for x in ns):
+                markup.chapter(ch).done = True
+
+    if not strands:  # one window at a time, each with the context of the one before
+        st = _Strand(list(range(len(wins))))
+        for n, w in enumerate(wins):
+            if cancelled():
+                break
+            attempted.add(n)
+            try:
+                out = runner.ask(system, request(w, st), checker(w))
+            except ShortReply as e:
+                out = short(n, e)
+            except ValueError:
+                fail(n, w)
+                continue
+            apply(n, w, out, st)
+            finish()
+            if save:
+                save(markup, bible)
+            if progress:
+                progress("annotate", n + 1, len(wins), f"{stats.marked} paragraphs marked")
+        return markup, stats
+
+    # Message Batches: the windows cut into strands; every round sends the next window of each strand in one batch
+    if not getattr(runner.llm, "batches", False):
+        raise LLMError("Batch mode needs a provider that has Message Batches (--llm anthropic).")
+    groups = strands_of(len(wins), strands)
+    sts = [_Strand(g, before=_context_before(wins[g[0] - 1]) if g[0] else "") for g in groups]
+    rounds = max((len(g) for g in groups), default=0)
+    for r in range(rounds):
+        live = [st for st in sts if r < len(st.wins)]
+        if cancelled() or not live:
+            break
+
+        def waiting(status: str, r=r, live=live) -> None:
+            if progress:
+                progress("annotate", len(attempted), len(wins),
+                         f"round {r + 1}/{rounds}: {len(live)} windows in a batch, {status}")
+
+        outs = runner.ask_batch([(system, request(wins[st.wins[r]], st), checker(wins[st.wins[r]])) for st in live],
+                                waiting=waiting)
+        if outs is None:  # stopped while the batch ran: the next run collects it
+            break
+        for st, out in zip(live, outs, strict=True):
+            n = st.wins[r]
+            attempted.add(n)
+            if isinstance(out, ShortReply):  # asked again on its own and still short
+                apply(n, wins[n], short(n, out), st)
+            elif isinstance(out, Exception):
+                fail(n, wins[n])
+            else:
+                apply(n, wins[n], out, st)
+        finish()
         if save:
             save(markup, bible)
         if progress:
-            progress("annotate", n + 1, len(wins), f"{stats.marked} paragraphs marked")
+            progress("annotate", len(attempted), len(wins),
+                     f"round {r + 1}/{rounds}: {stats.marked} paragraphs marked")
     return markup, stats
 
 

@@ -607,6 +607,36 @@ def test_a_character_looked_at_again_is_not_looked_at_again_until_more_is_read()
     assert again.calls == 1
 
 
+class MeetsGosha(FakeLLM):
+    """Marks as FakeLLM does, and meets a new character, Гоша, in the window that names him (a
+    window that changes the character list must not be paid for again on a resume)."""
+
+    def complete_json(self, prompt, system=None, temperature=0.2):
+        if "numbered parts" in (system or "") and "Гоша" in prompt.split("Paragraphs")[-1]:
+            self.calls.append(system[:20])
+            b = int(re.search(r"\[B(\d+)\]\n  1\| — Привет", prompt).group(1))
+            return json.dumps({"blocks": [{"b": b, "who": {"1": 0}}], "updates": [],
+                               "new_characters": [{"name": "Гоша", "aliases": [], "gender": "m"}]}, ensure_ascii=False)
+        return super().complete_json(prompt, system, temperature)
+
+
+GOSHA = [Chapter("Глава 1", [Block(BlockKind.PARAGRAPH, "— Привет, — сказал Гоша.")]),
+         Chapter("Глава 2", [Block(BlockKind.PARAGRAPH, P2)]),
+         Chapter("Глава 3", [Block(BlockKind.PARAGRAPH, P3)])]
+
+
+def test_a_resume_pays_nothing_again_for_a_window_that_met_a_new_character():
+    bible = run_analyse()[0]
+    cache = ml.Cache(None)
+    first = MeetsGosha()
+    ml.annotate(GOSHA, "ru", bible, ml.Runner(first, "fake-model", cache), cancelled=lambda: len(first.calls) >= 1)
+    assert len(first.calls) == 1 and any(c.name == "Гоша" for c in bible.characters)
+    again = MeetsGosha()
+    markup, _ = ml.annotate(GOSHA, "ru", bible, ml.Runner(again, "fake-model", cache))
+    assert len(again.calls) == 2  # the two windows not asked before; the first comes from the cache
+    assert all(ch.done for ch in markup.chapters.values()) and len(markup.chapters) == 3
+
+
 def test_a_good_run_marks_every_chapter_done_and_flags_nothing():
     markup, stats, _ = annotate()
     assert all(c.done for c in markup.chapters.values()) and len(markup.chapters) == 2
@@ -678,6 +708,23 @@ def test_second_opinion_settles_a_doubtful_place_with_a_better_answer():
     anna = bible.find("Анна").id
     spans = [(s.block, s.speaker) for s in markup.chapters[0].spans]
     assert (1, anna) in spans  # "— Ты куда? — спросила Анна" belongs to Анна again
+
+
+def test_a_place_asked_about_again_is_not_paid_for_again_when_its_context_changed():
+    """A resume asks a doubtful place with the prompt it was first asked with, though a neighbour settled since
+    changed the context it shows (every paid unit once per reading)."""
+    markup, _, bible = annotate(FakeLLM("swap"))
+    places = sum(len(c.review) for c in markup.chapters.values())
+    cache = ml.Cache(None)
+    first = FakeLLM("swap")  # still wrong: every place stays on the list
+    assert ml.second_opinion(CH, "ru", bible, ml.Runner(first, "fake-model", cache), markup)[0] == 0
+    assert len(first.calls) == places >= 2
+    cm = markup.chapters[0]
+    later = max(r["b"] for r in cm.review)
+    cm.spans = [s for s in cm.spans if s.block >= later]  # the paragraphs before it now read differently
+    again = FakeLLM("swap")
+    ml.second_opinion(CH, "ru", bible, ml.Runner(again, "fake-model", cache), markup)
+    assert again.calls == []
 
 
 def test_a_preview_reads_a_sample_and_a_full_run_starts_over():

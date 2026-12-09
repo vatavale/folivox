@@ -210,6 +210,10 @@ def _llm(provider: str | None, model: str | None):
         raise typer.Exit(2) from None
 
 
+def _waiting_for_book() -> None:
+    console.print("Another markup run or a batch collection is working on this book; waiting for it to finish…")
+
+
 def _provider(llm_name: str | None) -> str:
     from folivox import config
     from folivox.llm import LLMS
@@ -327,7 +331,7 @@ def markup_analyse(book_path: Path = typer.Argument(...), depth: int = typer.Opt
                                    provider=provider), max_cost)
     if bible.model and bible.model != model_name:
         console.print(f"[yellow]The list was made with {bible.model}; continuing with {model_name}.[/]")
-    cache = ml.Cache(cp)
+    cache = ml.open_cache(cp, waiting=_waiting_for_book)
     runner = ml.Runner(llm, model_name, cache, budget=budget)
     console.print(f"Analysing {book.title} with {model_name}…")
     try:
@@ -415,12 +419,25 @@ def markup_auto(book_path: Path = typer.Argument(...), depth: int = typer.Option
                                               "then stop (nothing is sent)."),
                 max_cost: float | None = typer.Option(None, "--max-cost", show_default="no cap",
                                                       help="Stop cleanly (resumable) before the language model's "
-                                                      "spend passes N USD.")):
+                                                      "spend passes N USD."),
+                batch: bool = typer.Option(False, "--batch", help="Read and mark through Message Batches at half "
+                                           "price (--llm anthropic): rounds of about five minutes each instead of "
+                                           "one call at a time."),
+                strands: int | None = typer.Option(None, "--batch-strands", min=1, show_default="20",
+                                                   help="With --batch: the marking windows are cut into N strands "
+                                                   "of consecutive windows, one window of each per round (1 asks "
+                                                   "exactly what a run without --batch asks)."),
+                read_strands: int | None = typer.Option(None, "--batch-reading", min=0, show_default="8",
+                                                        help="With --batch: the reading windows are cut into N "
+                                                        "strands that each build their own character list, merged "
+                                                        "before marking (0: read one call at a time).")):
     from folivox import cli
     from folivox import markup as mk
     from folivox import markup_cost as mc
     from folivox import markup_llm as ml
 
+    strands = ml.BATCH_MARK_STRANDS if strands is None else strands
+    read_strands = ml.BATCH_READ_STRANDS if read_strands is None else read_strands
     book = cli._load(book_path)
     chs = book.chapters(depth)
     bp, cp, mp = ml.bible_path(book_path), ml.cache_path(book_path), file or mk.path_for(book_path)
@@ -433,7 +450,7 @@ def markup_auto(book_path: Path = typer.Argument(...), depth: int = typer.Option
         extra = 8 + round(0.02 * sum(len(w.blocks) for w in marked)) if best else 0  # as the studio counts them
         return mc.estimate(chs, book.lang, bible, price, analyse=mc.analyse_windows(chs, bible) if reread else [],
                            annotate=marked, extra_calls=extra, expression_tags=expression, model=name,
-                           provider=provider)
+                           provider=provider, batch=batch, batch_reading=bool(batch and read_strands))
 
     if estimate:
         try:
@@ -445,10 +462,11 @@ def markup_auto(book_path: Path = typer.Argument(...), depth: int = typer.Option
         _show_estimate(run_estimate(bible, name, _price(provider, name)), max_cost)
         return
     llm, model_name = _llm(llm_name, model)
+    if batch and not getattr(llm, "batches", False):
+        console.print(f"[red]--batch needs a provider with Message Batches (--llm anthropic), not {provider}.[/]")
+        raise typer.Exit(2)
     budget = _budget(provider, model_name, max_cost)
-    if fresh:
-        cp.unlink(missing_ok=True)
-    cache = ml.Cache(cp)
+    cache = ml.open_cache(cp, waiting=_waiting_for_book, fresh=fresh)
     runner = ml.Runner(llm, model_name, cache, budget=budget)
     paid = not (budget.price and budget.price.free)
     try:
@@ -457,7 +475,8 @@ def markup_auto(book_path: Path = typer.Argument(...), depth: int = typer.Option
             _show_estimate(run_estimate(bible, model_name, budget.price), max_cost)
         if bible.sampled or bible.done_windows < max(bible.total_windows, 1):  # a preview is not a full reading
             console.print("Reading the book for its characters first…")
-            bible = ml.analyse(chs, book.lang, runner, bible, save=lambda b: b.save(bp), progress=_progress())
+            bible = ml.analyse(chs, book.lang, runner, bible, save=lambda b: b.save(bp), progress=_progress(),
+                               strands=read_strands if batch else 0)
         if best:
             console.print("Looking at the characters again…")
             ml.consolidate(chs, book.lang, bible, runner, save=lambda b: b.save(bp), progress=_progress())
@@ -470,7 +489,8 @@ def markup_auto(book_path: Path = typer.Argument(...), depth: int = typer.Option
 
         console.print(f"Marking speakers with {model_name}{' and expression tags' if expression else ''}…")
         markup, stats = ml.annotate(chs, book.lang, bible, runner, markup, expression_tags=expression,
-                                    chapter_filter=chosen, save=save, progress=_progress(), depth=depth)
+                                    chapter_filter=chosen, save=save, progress=_progress(), depth=depth,
+                                    strands=strands if batch else 0)
         if best:
             console.print("Asking again about the doubtful places…")
             settled, left = ml.second_opinion(chs, book.lang, bible, runner, markup, save=save, progress=_progress())
@@ -505,6 +525,44 @@ def markup_auto(book_path: Path = typer.Argument(...), depth: int = typer.Option
     _print_id_overflow(bible)
     console.print("Check and fix it with `folivox markup export` / `import`, assign voices with "
                   "`folivox markup speaker`.")
+
+
+COLLECT_WAIT = 30.0  # seconds `markup collect` waits for a run of the same book before it gives up
+
+
+@markup_app.command("collect", help="Collect the book's Message Batches that no run is waiting for (a run stopped "
+                    "while one ran, a send cut off) into its saved replies, and say how many are left.")
+def markup_collect(book_path: Path = typer.Argument(...),
+                   llm_name: str = typer.Option("anthropic", "--llm", help="The provider the batches went to.")):
+    import logging
+
+    from rich.markup import escape
+
+    from folivox import markup_cost as mc
+    from folivox import markup_llm as ml
+
+    cp = ml.cache_path(book_path)
+    if not cp.is_file():
+        console.print(f"No saved replies for {book_path.name}: nothing to collect.")
+        return
+    llm, model = _llm(llm_name, None)
+    if not getattr(llm, "batches", False):
+        console.print(f"[red]The {llm_name} provider has no Message Batches.[/]")
+        raise typer.Exit(2)
+    try:
+        price = mc.price_of(_provider(llm_name), model)
+    except ValueError:  # a price in the config that is not a number: the counts matter more than the cost
+        price = None
+
+    def log(level: int, msg: str) -> None:
+        style = "red" if level >= logging.ERROR else "yellow" if level >= logging.WARNING else ""
+        console.print(f"[{style}]{escape(msg)}[/]" if style else escape(msg), soft_wrap=True)
+
+    swept = ml.sweep([(cp, book_path.name)], llm, log, price=price, wait=COLLECT_WAIT)
+    if swept.skipped:
+        console.print("[red]A markup run is working on this book and collects its batches itself; run this again "
+                      "once it has finished.[/]")
+        raise typer.Exit(1)
 
 
 @markup_app.command("voices", help="Write English voice-design prompts for the characters; optionally make takes.")

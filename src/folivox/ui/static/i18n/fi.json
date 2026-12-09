@@ -637,6 +637,7 @@
  "mk.eta.approx": "≈ {t}",
  "mk.eta.left": "{t} jäljellä",
  "mk.cost": "≈ ${usd}, enintään ${max}",
+ "mk.batch": "Erissä (puoleen hintaan, hitaampi)",
  "mk.cost.unknown": "{n} tokenia, hinta tuntematon",
  "mk.dur.under": "< 1 min",
  "mk.dur.min": "{n} min",
