@@ -361,43 +361,64 @@ def chapter_starts(path):
     return [float(c["start_time"]) for c in json.loads(out)["chapters"]]
 
 
-def test_the_m4b_is_the_outbox_chapters_joined_not_a_second_encode(tmp_path, outbox, monkeypatch):
+def aac_encodes(monkeypatch):
+    """The output file of every AAC encode, by the outbox or the m4b, in order."""
     from folivox import outbox as box
     from folivox.audio import assemble
 
-    aac_seconds = assemble.aac_seconds
     encodes = []
     for module in (assemble, box):
         real = module.run
-        monkeypatch.setattr(module, "run", lambda args, real=real: (encodes.append(args[-1]) if "aac" in args else None,
-                                                                   real(args))[1])
+        monkeypatch.setattr(module, "run", lambda args, real=real: (encodes.append(Path(args[-1]).name)
+                                                                   if "aac" in args else None, real(args))[1])
+    return encodes
+
+
+# Lengths below are read from the files' sample tables (aac_seconds), never decoded: how a decoder trims an AAC
+# encoder's priming and padding differs between ffmpeg builds (CI's macOS and Windows ones do not trim as Linux does).
+# A chapter of 5 s at 24 kHz is 120000 samples, encoded as 119 packets of 1024: its 1024 priming samples, then
+# 120000 samples, the last packet padded.
+
+
+def test_the_m4b_is_the_outbox_chapters_joined_not_a_second_encode(tmp_path, outbox, monkeypatch):
+    from folivox.audio.assemble import AAC_FRAME, aac_seconds
+
+    encodes = aac_encodes(monkeypatch)
     out = render(make_book(), options(tmp_path))
     folder = outbox / "Ann Writer - The Book"
-    assert [os.path.basename(p) for p in encodes] == [f".{FIRST}.part", f".{SECOND}.part"]  # each chapter once
+    assert encodes == [f".{FIRST}.part", f".{SECOND}.part"]  # each chapter once, and no encode of the m4b
     # the book holds the delivered chapters' packets as they are, and its marks fall where chapter 2's packets begin
     assert packets(out) == packets(folder / FIRST) + packets(folder / SECOND)
     first = aac_seconds(folder / FIRST)
-    assert first > decoded(folder / FIRST).size / 24000  # its priming packet plays too: a copy has no edit list
+    flac = decoded(tmp_path / "work" / "chapters" / "001.flac").size / 24000
+    assert first >= flac + AAC_FRAME / 24000  # its priming packet plays too: a copy has no edit list
     assert chapter_starts(out) == pytest.approx([0.0, first], abs=1e-3)
-    assert decoded(out).size / 24000 == pytest.approx(first + aac_seconds(folder / SECOND), abs=1e-6)
+    assert aac_seconds(out) == pytest.approx(first + aac_seconds(folder / SECOND), abs=1e-6)
     assert tags(out)["title"] == "The Book"
 
 
 def test_without_every_chapter_in_the_outbox_the_m4b_is_encoded_from_the_chapters(tmp_path, outbox, monkeypatch):
     from folivox import outbox as box
+    from folivox.audio.assemble import AAC_FRAME, aac_seconds
 
+    encodes = aac_encodes(monkeypatch)
     encode = box.run
 
     def disk_full_for_chapter_two(args):
-        if args[-1].endswith(f"/.{SECOND}.part"):
+        if Path(args[-1]).name == f".{SECOND}.part":
             raise RuntimeError("ffmpeg failed (the disk may be full):\nNo space left on device")
         encode(args)
 
     monkeypatch.setattr(box, "run", disk_full_for_chapter_two)
     out = render(make_book(), options(tmp_path))
-    flac = [decoded(tmp_path / "work" / "chapters" / f"00{n}.flac") for n in (1, 2)]
-    assert abs(len(decoded(out)) - sum(map(len, flac))) < 2048  # one encode of both chapters, not chapter 1's copy
-    assert chapter_starts(out) == pytest.approx([0.0, len(flac[0]) / 24000], abs=1e-3)
+    assert sorted(os.listdir(outbox / "Ann Writer - The Book")) == [FIRST, "book.json"]
+    assert encodes == [f".{FIRST}.part", f"{out.name}.part"]  # chapter 2's encode failed; the m4b is encoded
+    flac = [decoded(tmp_path / "work" / "chapters" / f"00{n}.flac").size for n in (1, 2)]
+    # one encode of both chapters: one priming packet and one padded last packet (under 2 x 1024 samples over the
+    # audio); chapter 1's copy joined to an encode of chapter 2 would carry two of each (over 3 x 1024)
+    extra = aac_seconds(out) * 24000 - sum(flac)
+    assert AAC_FRAME <= extra < 2 * AAC_FRAME
+    assert chapter_starts(out) == pytest.approx([0.0, flac[0] / 24000], abs=1e-3)
 
 
 class Slow(Tone):
