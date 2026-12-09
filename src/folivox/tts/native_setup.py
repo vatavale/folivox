@@ -44,7 +44,6 @@ BACKEND_ENV = "FOLIVOX_NATIVE_BACKEND"
 SERVER_BACKENDS = ("cuda", "vulkan", "metal", "cpu")
 SERVER_NAME = "audiocpp_server.exe" if os.name == "nt" else "audiocpp_server"
 SKIP_TOP = {"src", "tools", "docs", "Notebooks", "examples"}  # source and helper scripts inside release archives
-WEIGHT_CHOICES = ("q8_0", "f32")
 Progress = Callable[[str, int, int], None]
 
 
@@ -81,6 +80,8 @@ class WeightFile:
     path: str
     size: int
     sha256: str
+    model: str = "cosyvoice3"  # the catalog's "weights" section: cosyvoice3 or another native reader (voxcpm2)
+    title: str = "CosyVoice 3"
 
 
 @dataclass
@@ -89,7 +90,8 @@ class Catalog:
     download_base: str
     auto_ok: list[str]
     binaries: list[Binary]
-    weights: dict[str, WeightFile] = field(default_factory=dict)  # by key (q8_0, f32)
+    weights: dict[str, WeightFile] = field(default_factory=dict)  # CosyVoice 3's, by key (q8_0, f32)
+    models: dict[str, dict[str, WeightFile]] = field(default_factory=dict)  # every native model's, by model then key
     licence: dict = field(default_factory=dict)
     measurements: list[dict] = field(default_factory=list)  # our own runs, see runtime.advice
     sources: dict = field(default_factory=dict)  # where everything comes from and how to build it
@@ -100,11 +102,13 @@ def load() -> Catalog:
     raw = json.loads(CATALOG_FILE.read_text(encoding="utf-8"))
     bins = [Binary(b["id"], b["platform"], b["backend"], b["status"], b.get("note", ""),
                    tuple(Asset(**a) for a in b["assets"])) for b in raw["binaries"]]
-    w = raw["weights"]["cosyvoice3"]
-    files = {k: WeightFile(k, w["repo"], w["revision"], f["path"], f["size"], f["sha256"])
-             for k, f in w["files"].items()}
-    return Catalog(raw["release"], raw["download_base"], raw.get("auto_ok", []), bins, files, raw.get("licence", {}),
-                   raw.get("measurements", []), raw.get("sources", {}), raw.get("recheck", {}))
+    models = {name: {k: WeightFile(k, w["repo"], w["revision"], f["path"], f["size"], f["sha256"], name,
+                                   w.get("title", name))
+                     for k, f in w["files"].items()}
+              for name, w in raw["weights"].items()}
+    return Catalog(raw["release"], raw["download_base"], raw.get("auto_ok", []), bins, models["cosyvoice3"],
+                   models=models, licence=raw.get("licence", {}), measurements=raw.get("measurements", []),
+                   sources=raw.get("sources", {}), recheck=raw.get("recheck", {}))
 
 
 def sources() -> dict:
@@ -141,8 +145,8 @@ def weights_dir() -> Path:
     return root() / "models"
 
 
-def weights_path(key: str) -> Path:
-    return weights_dir() / load().weights[key].path
+def weights_path(key: str, model: str = "cosyvoice3") -> Path:
+    return weights_dir() / load().models[model][key].path
 
 
 def log_file() -> Path:
@@ -493,14 +497,16 @@ def require_gpu(server: Path, backend: str, lister=list_devices, seen=visible_gp
     raise NativeError(f"{what} {how}")
 
 
-def model_path(key: str = "q8_0") -> Path | None:
-    env = os.environ.get(MODEL_ENV)
+def model_path(key: str = "q8_0", model: str = "cosyvoice3") -> Path | None:
+    """The model file when it is downloaded (at its pinned size). FOLIVOX_NATIVE_MODEL names CosyVoice 3's own file;
+    another native reader's (voxcpm2) is always the catalog's."""
+    env = os.environ.get(MODEL_ENV) if model == "cosyvoice3" else None
     if env:
         p = Path(env).expanduser()
         return p if p.is_file() else None
-    p = weights_path(key)
+    p = weights_path(key, model)
     try:
-        return p if p.is_file() and p.stat().st_size == load().weights[key].size else None
+        return p if p.is_file() and p.stat().st_size == load().models[model][key].size else None
     except OSError:
         return None
 
@@ -566,11 +572,14 @@ class Plan:
     lines: list[str]
 
 
-def plan(weights: str | None = "q8_0", backend: str = "auto") -> Plan:
+def plan(weights: str | None = "q8_0", backend: str = "auto", model: str = "cosyvoice3") -> Plan:
     """What an install would download now (items already installed are left out). Asks nothing, downloads nothing.
-    ``weights=None`` plans the engine only (the Fish models bring their own GGUF files)."""
-    if weights is not None and weights not in WEIGHT_CHOICES:
-        raise NativeError(f"weights must be one of {', '.join(WEIGHT_CHOICES)}")
+    ``weights=None`` plans the engine only (the Fish models bring their own GGUF files); ``model``: the native
+    reader whose file is planned (cosyvoice3, voxcpm2)."""
+    if model not in load().models:
+        raise NativeError(f"model must be one of {', '.join(load().models)}")
+    if weights is not None and weights not in load().models[model]:
+        raise NativeError(f"weights must be one of {', '.join(load().models[model])}")
     lines, total = [], 0
     b = None
     if os.environ.get(SERVER_ENV):
@@ -586,10 +595,10 @@ def plan(weights: str | None = "q8_0", backend: str = "auto") -> Plan:
             total += b.size
             lines.append(f"engine audio.cpp {load().release} ({b.backend}): {b.size / 1e6:.0f} MB from GitHub")
     w = None
-    if weights is not None and model_path(weights) is None:
-        w = load().weights[weights]
+    if weights is not None and model_path(weights, model) is None:
+        w = load().models[model][weights]
         total += w.size
-        lines.append(f"CosyVoice 3 model ({weights}): {w.size / 1e9:.1f} GB from huggingface.co/{w.repo}")
+        lines.append(f"{w.title} model ({weights}): {w.size / 1e9:.1f} GB from huggingface.co/{w.repo}")
     return Plan(b, w, total, lines)
 
 
@@ -716,7 +725,7 @@ def install_weights(w: WeightFile, progress: Progress | None, log: Callable[[str
         raise NativeError("Downloading the model needs the huggingface-hub package: "
                           "pip install 'folivox[tts]' (the installers add it)") from e
 
-    log(f"Downloading the CosyVoice 3 model ({w.size / 1e9:.1f} GB) from huggingface.co/{w.repo} "
+    log(f"Downloading the {w.title} model ({w.size / 1e9:.1f} GB) from huggingface.co/{w.repo} "
         f"at revision {w.revision[:8]}…")
     with weights.reporting(progress), weights._watch_measured(
             w.path, lambda: weights._downloaded(d, [w.path]), w.size):

@@ -200,21 +200,28 @@ def speaker_voices(markup, main_voice, asr, opts: RenderOptions, events: Events)
     return out
 
 
+def engine_trait(name: str, engine, trait: str, default=None):
+    """What an engine says about itself (``languages``, ``pronunciation``, ``asides_as_commas``…): the instance's when
+    there is one, else its class's, read without creating the engine or loading a model; ``default`` for an engine
+    that does not say (an unknown name, a cloud engine's factory)."""
+    if engine is not None and hasattr(engine, trait):
+        return getattr(engine, trait)
+    import importlib
+
+    from folivox.tts import ENGINES
+
+    try:
+        module, _, attr = ENGINES.get(name).target.partition(":")
+        return getattr(getattr(importlib.import_module(module), attr), trait, default)
+    except Exception:  # noqa: BLE001 — an unknown engine is checked when it is created
+        return default
+
+
 def engine_languages(name: str, engine=None) -> frozenset[str] | None:
     """The languages an engine can read (an instance knows its own; a local engine's class is read without loading
     the model). ``None`` when unknown: nothing is filtered then."""
-    langs = getattr(engine, "languages", None)
-    if not langs:
-        import importlib
-
-        from folivox.tts import ENGINES
-
-        try:
-            module, _, attr = ENGINES.get(name).target.partition(":")
-            langs = getattr(getattr(importlib.import_module(module), attr), "languages", ())
-        except Exception:  # noqa: BLE001 — an unknown engine is checked when it is created
-            langs = ()
-    return frozenset(langs) or None
+    langs = getattr(engine, "languages", None) or engine_trait(name, None, "languages", ())
+    return frozenset(langs or ()) or None
 
 
 def plan(book: Book, opts: RenderOptions, journal: Journal, voice_id: str, events: Events, engine=None,
@@ -232,17 +239,23 @@ def plan(book: Book, opts: RenderOptions, journal: Journal, voice_id: str, event
         max_chars = min(opts.max_chars or engine.fragment_chars, engine.max_chars)
     else:
         max_chars = opts.max_chars or 300
+    # a custom pronunciation goes by what the engine takes: phonemes (CosyVoice 3) or a respelling (online engines,
+    # and a local one without phoneme input, which also gets a word given only as phonemes respelled from them)
+    respells = cloud or engine_trait(opts.tts, engine, "pronunciation", "phonemes") == "respelling"
     copts = ChunkOptions(max_chars=max_chars, min_chars=min(opts.chunk.min_chars, max_chars), stress=stress,
                          lang=opts.lang or book.lang or "ru", pauses=opts.chunk.pauses,
-                         speak_headings=opts.chunk.speak_headings, local_engine=not cloud, mixed=opts.chunk.mixed,
+                         speak_headings=opts.chunk.speak_headings, local_engine=not respells,
+                         respell=respells and not cloud, mixed=opts.chunk.mixed,
+                         asides_as_commas=not cloud and bool(engine_trait(opts.tts, engine, "asides_as_commas", False)),
                          join_paragraphs=cloud and max_chars > 300,
                          speaks=engine_languages(opts.tts, engine))
     if opts.pronounce:
         copts.lexicon = Lexicon.load(opts.pronounce)
         for w in copts.lexicon.warnings:
             events.warning(f"Pronunciations: {w}")
-        for w in copts.lexicon.unusable_here(not cloud):
-            events.warning(f"Pronunciations: «{w}» is given as phonemes only; an online engine reads it as written")
+        for w in copts.lexicon.unusable_here(copts.local_engine, copts.respell):
+            events.warning(f"Pronunciations: «{w}» is given as phonemes only; "
+                           f"{'an online engine' if cloud else opts.tts} reads it as written")
     tags_ok = markup is not None and takes_tags(opts.tts) and opts.expression_tags
     if markup is not None and opts.expression_tags and not takes_tags(opts.tts) and any(
             c.marks or any(s.tags for s in c.spans) for c in markup.chapters.values()):
@@ -260,8 +273,11 @@ def plan(book: Book, opts: RenderOptions, journal: Journal, voice_id: str, event
         settings = runtime.take_settings(opts.speed)
     elif opts.tts != "cosyvoice3":  # keep cache keys of existing CosyVoice renders valid
         settings = f"{opts.tts}|speed={opts.speed}"
+        own = None if cloud else engine_trait(opts.tts, engine, "take_settings")
         if cloud:
             settings = f"{opts.tts}|{engine.model}"
+        elif own is not None:  # an engine that names its own model and text version (VoxCPM2)
+            settings = own(opts.speed)
         elif is_fish(opts.tts):  # another build or revision sounds different
             from folivox.tts import builds
 
@@ -639,6 +655,12 @@ def load_engine(opts: RenderOptions, events: Events):
         if opts.llm != "rl":
             events.warning("The native runtime has one CosyVoice 3 model; --llm is ignored")
         return NativeCosyVoiceEngine(threads=opts.threads, **config.native_options())
+    if opts.tts == "voxcpm2":  # native only: started with the [runtime.native] settings, as CosyVoice 3's
+        from folivox import config
+        from folivox.tts.voxcpm2 import VoxCPM2Engine
+
+        o = config.native_options()
+        return VoxCPM2Engine(backend=o["backend"], threads=opts.threads, device=o["device"])
     last = None
     if opts.device == "auto":
         from folivox import gpu

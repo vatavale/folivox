@@ -1571,7 +1571,14 @@ def create_app(token: str | None = None, port: int | None = None, data_dir: Path
                             "builds": [b.id for b in bs],
                             # named native builds run under any runtime; "auto" picks them only with runtime=native
                             "native_builds": [b.id for b in bs if b.backend == "native"]})
-        order = ["cosyvoice3", "fish-drama3", "fish-s2", "gemini", "cartesia", "fish", "elevenlabs",
+        from folivox.tts import voxcpm2
+
+        if not voxcpm2.problem():  # shown once installed: folivox runtime install --model voxcpm2
+            out.append({"name": "voxcpm2", "label": "VoxCPM2", "local": True, "cloud": False,
+                        "blurb": "Free, private, works offline, on the native runtime. Close to the voice of the "
+                                 "recording, 48 kHz.", "models": [], "per_hour": 0,
+                        "languages": list(voxcpm2.VoxCPM2Engine.languages)})
+        order = ["cosyvoice3", "voxcpm2", "fish-drama3", "fish-s2", "gemini", "cartesia", "fish", "elevenlabs",
                  "openai"]  # free first
         tags = {"gemini": "cheap and best", "openai": "low quality for non-English",
                 "fish-drama3": "best"}

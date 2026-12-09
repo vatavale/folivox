@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
+from functools import cached_property
 from pathlib import Path
 
 ACUTE = "́"
@@ -103,6 +104,19 @@ class Entry:
     line: int
     order: int = 0  # position in the file (the entries are matched longest first, but listed in file order)
 
+    @cached_property
+    def respelled(self) -> str | None:
+        """For one word given only as phonemes, a plain respelling made from them (folivox.text.readings), for a
+        local engine without phoneme input; None for any other entry. Quality control keeps the word as written."""
+        if self.plain is not None or not self.phonemes or re.search(r"\s", self.word.strip()):
+            return None
+        from folivox.text import readings
+
+        try:
+            return readings.respell(readings.from_arpabet(self.rich[1:-1].replace("][", " ")))
+        except ValueError:
+            return None
+
 
 @dataclass
 class Lexicon:
@@ -174,11 +188,13 @@ class Lexicon:
 
     # ---------------------------------------------------------------- applying
 
-    def apply(self, text: str, *, local: bool = True, quality_control: bool = False) -> str:
+    def apply(self, text: str, *, local: bool = True, quality_control: bool = False, respell: bool = False) -> str:
         """Substitute the entries in ``text``.
 
         ``local``: the engine takes stress marks and phonemes. ``quality_control``: the text the recording is
         compared with, so no markup at all and phonemes are replaced by their respelling (or left as written).
+        ``respell``: a local engine without phoneme input (``local=False``) gets, for one word given only as
+        phonemes, a respelling made from them (:attr:`Entry.respelled`); an online engine keeps the word as written.
         """
         if not self.entries or not text:
             return text
@@ -197,8 +213,10 @@ class Lexicon:
                     value = e.rich if e.phonemes else normalize_stress(e.rich)
                 elif e.plain is not None:
                     value = strip_stress(e.plain)
+                elif respell and e.respelled:
+                    value = e.respelled
                 else:
-                    return m.group(0)  # phonemes on an online engine and no respelling given: leave the word
+                    return m.group(0)  # phonemes only, and no respelling for this engine: leave the word
                 value = _match_case(m.group(1), value)
                 return put(value + (m.group(2) if e.wildcard else ""))
 
@@ -229,11 +247,12 @@ class Lexicon:
                 picked.append(f"{e.word.rstrip('*')}.")
         return " ".join(picked), missing
 
-    def unusable_here(self, local: bool) -> list[str]:
-        """Entries that cannot be used with this engine (phonemes only, an online engine)."""
+    def unusable_here(self, local: bool, respell: bool = False) -> list[str]:
+        """Entries that cannot be used with this engine: given only as phonemes, for an engine without phoneme input
+        (with ``respell``, only those that cannot be respelled from their phonemes: a phrase)."""
         if local:
             return []
-        return [e.word for e in self.entries if e.plain is None]
+        return [e.word for e in self.entries if e.plain is None and not (respell and e.respelled)]
 
 
 def _match_case(original: str, value: str) -> str:

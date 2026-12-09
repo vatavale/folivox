@@ -35,6 +35,10 @@ def describe() -> list[str]:
         out.append(f"model file: {os.environ[ns.MODEL_ENV]} (from {ns.MODEL_ENV})")
     else:
         out.append("model files: " + ", ".join(f"{k} {'yes' if v else 'no'}" for k, v in st.weights.items()))
+    for model, files in cat.models.items():  # the other native readers' models (`folivox runtime install --model`)
+        if model != "cosyvoice3":
+            have = (f"{k} {'yes' if ns.model_path(k, model) else 'no'}" for k in files)
+            out.append(f"{next(iter(files.values())).title} model: " + ", ".join(have))
     out.append(f"`--runtime auto` uses it: {'yes' if st.auto else 'no (PyTorch)'}")
     out += advice_lines()
     return out
@@ -93,17 +97,20 @@ def runtime_status(ctx: typer.Context):
     console.print("Install: folivox runtime install   ·   use: folivox render BOOK --runtime native")
 
 
-@runtime_app.command("install", help="Download the native engine and the CosyVoice 3 model (asks first).")
+@runtime_app.command("install", help="Download the native engine and the CosyVoice 3 model, or another native "
+                                      "reader's with --model (asks first).")
 def runtime_install(
         weights: str = typer.Option("q8_0", "--weights", help="Model file: q8_0 (2.3 GB, converted to fp16 on "
                                     "load) or f32 (7 GB, the cleanest source for fp16)."),
+        model: str = typer.Option("cosyvoice3", "--model", help="The reader whose model is downloaded: cosyvoice3, "
+                                  "or voxcpm2 (VoxCPM2 q8_0, 3.0 GB)."),
         backend: str = typer.Option("auto", "--backend", help="auto, metal, cuda or vulkan."),
         yes: bool = typer.Option(False, "--yes", "-y", help="Do not ask for confirmation.")):
     from folivox.cli import RichEvents
     from folivox.tts import native_setup as ns
 
     try:
-        p = ns.plan(weights, backend)
+        p = ns.plan(weights, backend, model)
     except ns.NativeError as e:
         console.print(f"[red]{e}[/]")
         raise typer.Exit(1) from None
@@ -131,7 +138,8 @@ def runtime_install(
         console.print(f"[red]Install stopped:[/] {e}\nRun the same command again to continue.")
         raise typer.Exit(1) from None
     events.close()
-    console.print("[green]✓[/] Native runtime installed. Try it: folivox render BOOK --runtime native --preview 400")
+    try_it = "--tts voxcpm2" if model == "voxcpm2" else "--runtime native"
+    console.print(f"[green]✓[/] Native runtime installed. Try it: folivox render BOOK {try_it} --preview 400")
 
 
 @runtime_app.command("build-help", help="Where everything comes from and how to build audio.cpp on each platform.")
