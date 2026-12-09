@@ -75,6 +75,11 @@ class ASR:
         """``language`` overrides the recogniser's own for one fragment (a stretch in another language)."""
         raise NotImplementedError
 
+    def transcribe_words(self, audio: np.ndarray, sample_rate: int, language: str | None = None):
+        """The text and its words as (word, start, end) in seconds, for the phoneme check (folivox.qa.phonemes);
+        words None when the recogniser gives no times."""
+        return self.transcribe(audio, sample_rate, language=language), None
+
     def transcribe_file(self, path) -> str:
         import soundfile as sf
 
@@ -166,10 +171,21 @@ class FasterWhisper(ASR):
         # garbage (compression ratio, log-probability), up to six decodes of a take that fails QA anyway, with a
         # transcript that changes run to run. On a set of 89 takes (good ones and deliberately broken ones) every
         # verdict stayed the same and a pass over the set took about 25 % less time.
+        return self._run(audio, sample_rate, prompt, language)[0]
+
+    def transcribe_words(self, audio, sample_rate, language=None):
+        # word times are found after decoding (cross-attention alignment), so the text is the same
+        return self._run(audio, sample_rate, None, language, words=True)
+
+    def _run(self, audio, sample_rate, prompt, language, words=False):
         segments, _ = self._fw.transcribe(_resample(audio, sample_rate), language=language or self.language,
                                           beam_size=1, condition_on_previous_text=False, initial_prompt=prompt,
-                                          vad_filter=False, temperature=0.0)
-        return " ".join(s.text.strip() for s in segments).strip()
+                                          vad_filter=False, temperature=0.0, word_timestamps=words)
+        segments = list(segments)
+        text = " ".join(s.text.strip() for s in segments).strip()
+        if not words:
+            return text, None
+        return text, [(w.word.strip(), w.start, w.end) for s in segments for w in (s.words or ())]
 
 
 class OpenAIASR(ASR):

@@ -14,6 +14,9 @@ Example::
     [output]
     chapter_outbox = "~/Audiobooks/outbox"   # optional: each chapter written here as soon as it is rendered
 
+    [qa]
+    phonemes = "cuda"                # optional: listen to listed words by their phonemes (English): off | cpu | cuda
+
     [llm.ollama]
     model = "gemma4:31b-it-qat"
 
@@ -108,6 +111,19 @@ def chapter_outbox(cli_value: str | Path | None = None) -> Path | None:
     ``[output] chapter_outbox`` in config; None (unset everywhere): chapters are not written."""
     value = cli_value or os.environ.get("FOLIVOX_CHAPTER_OUTBOX", "").strip() or section("output").get("chapter_outbox")
     return Path(str(value)).expanduser() if value else None
+
+
+QA_PHONEMES = ("off", "cpu", "cuda")
+
+
+def qa_phonemes(cli_value: str | None = None) -> str:
+    """Where the phoneme check of listed words runs (folivox.qa.phonemes): CLI option > ``FOLIVOX_QA_PHONEMES`` >
+    ``[qa] phonemes`` in config; "off" when unset everywhere."""
+    value = str(cli_value or os.environ.get("FOLIVOX_QA_PHONEMES", "").strip() or section("qa").get("phonemes")
+                or "off").strip().lower()
+    if value not in QA_PHONEMES:
+        raise ValueError(f"Unknown phoneme check setting {value!r}; choose one of {', '.join(QA_PHONEMES)}")
+    return value
 
 
 def save_runtime(value: str) -> None:

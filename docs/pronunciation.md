@@ -96,6 +96,26 @@ again. A misreading that only moves the stress cannot be heard this way.
 Quality control compares the recording with the respelled text, never with phoneme markup, so a respelling does
 not cause pointless retakes; at every level a listed word also passes when the recogniser writes its spelling.
 
+## Checking by ear
+
+Whisper often writes a misread name as the real name ("Persy-phone" comes out as Persephone), so no text check can
+catch it. In English books a phoneme recogniser can listen to each word on the list in every kept fragment: it
+compares the sounds around the word with those of the respelling (or the entry's phonemes, the safest way to write a
+name espeak-ng would misread). On a test set it caught 21 of 28 misread names, 8 of them ones Whisper wrote as the
+real name, and flagged 4 of 48 good readings. It only warns: the render says which chapter and fragment to listen
+to, and the take is kept.
+
+It is off by default. Turn it on with `--qa-phonemes cuda` (about 0.6 GB on the card, 0.04-0.07 s a word) or `cpu`
+(a few tenths of a second a word), or for the studio too with `FOLIVOX_QA_PHONEMES` or `phonemes` under `[qa]` in
+config.toml. `cuda` needs that room next to the reader and Whisper: on a 12 GB card Fish S2 and Drama 3 leave none,
+so use `cpu` with them. It needs:
+
+- the `phonemes` extra (`pip install 'folivox[phonemes]'`: torch and transformers, which the installers already put
+  in);
+- the `espeak-ng` program (in the Docker image; `apt install espeak-ng`, `brew install espeak-ng` elsewhere;
+  without it the check turns itself off with a warning);
+- the model wav2vec2-xlsr-53-espeak-cv-ft (Apache-2.0), a 1.26 GB download on first use.
+
 ## Limits
 
 - An entry works inside one fragment; a multi-word entry (`Mount Doom = Mownt Doom`) does not match across a

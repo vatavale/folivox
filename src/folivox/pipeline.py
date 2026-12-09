@@ -58,6 +58,9 @@ class RenderOptions:
     qa_threshold: float = QA_LEVELS["standard"]
     qa_level: str = "standard"  # low: CER only; standard: + word errors; high: + must-hear words (folivox.qa.words)
     qa_names: tuple[str, ...] = ()  # the book's names, must-hear words at the high level (set by render)
+    # the phoneme check of listed words (folivox.qa.phonemes): "off", "cpu" or "cuda"; "" = config.qa_phonemes() (set
+    # by render). A warning, never a retake
+    qa_phonemes: str = ""
     mp3: bool = False
     bitrate: str = "64k"
     narrator: str = ""
@@ -401,7 +404,7 @@ SPLIT_PAUSE = 0.25  # seconds between the halves of a fragment split after faile
 
 
 def _best_take(prefetch, asr, opts: RenderOptions, key: str, text: str, source: str, depth: int = 0,
-               events: Events | None = None, voice=None, fragment_lang: str = ""):
+               events: Events | None = None, voice=None, fragment_lang: str = "", kept: dict | None = None):
     """Synthesise ``text`` up to ``opts.max_takes`` times, keep the best take by QA score.
 
     If every take fails QA and the fragment has several sentences, split it in two at a
@@ -409,6 +412,8 @@ def _best_take(prefetch, asr, opts: RenderOptions, key: str, text: str, source: 
     sentence of long, list-like paragraphs, and shorter inputs fix that reliably.
     Returns (score, audio, asr_text, per-attempt scores). ``fragment_lang`` is the fragment's language when it is
     not the book's: the engine is told, and the check uses that language (recogniser, canonical form, split).
+    ``kept``: filled with ``words``, the recogniser's words of the kept take with their times, when the fragment has a
+    word for the phoneme check and the recogniser gives times (None otherwise).
     """
     from folivox.qa import score, threshold_for
     from folivox.text.chunk import sentences
@@ -424,6 +429,10 @@ def _best_take(prefetch, asr, opts: RenderOptions, key: str, text: str, source: 
     takes = max(1, opts.max_takes if asr else 1)
     if asr is not None and _mostly_foreign(source, lang):
         asr, takes = None, 1  # the recogniser writes Latin words in Cyrillic: the check could only ever fail
+    timed = getattr(asr, "transcribe_words", None) if kept is not None and _phoneme_words(opts, source, lang) else None
+    if kept is not None:
+        kept["words"] = None
+    words = None
     for attempt in range(takes):
         events.step("synth", attempt + 1, takes)
         if attempt:  # a retake of a cloud fragment is billed: stop cleanly instead of overspending
@@ -439,7 +448,10 @@ def _best_take(prefetch, asr, opts: RenderOptions, key: str, text: str, source: 
             events.step("qa", attempt + 1, takes)
             try:
                 spoken = {"language": fragment_lang} if fragment_lang else {}
-                hyp = asr.transcribe(audio, syn.sample_rate, **spoken) if dur > 0.05 else ""
+                if timed is not None and dur > 0.05:
+                    hyp, words = timed(audio, syn.sample_rate, **spoken)
+                else:
+                    hyp = asr.transcribe(audio, syn.sample_rate, **spoken) if dur > 0.05 else ""
                 sc = score(source, hyp, dur, lang, level, must)
             except Exception as e:  # noqa: BLE001 — a failed check must not lose an hour of synthesis
                 events.warning(f"Speech recognition failed for one fragment ({e}); keeping it unchecked")
@@ -447,6 +459,8 @@ def _best_take(prefetch, asr, opts: RenderOptions, key: str, text: str, source: 
         attempts.append(sc)
         if best is None or (sc is not None and sc < best[0]):
             best = (sc if sc is not None else 0.0, audio, hyp)
+            if kept is not None:
+                kept["words"] = words
         if sc is None or sc <= limit:
             return best[0], best[1], best[2], attempts
 
@@ -473,6 +487,8 @@ def _best_take(prefetch, asr, opts: RenderOptions, key: str, text: str, source: 
     split_score = score(source, joined, len(audio) / sr, lang, level, must) if asr is not None else 0.0
     attempts += results[0][3] + results[1][3]
     if split_score < best[0]:
+        if kept is not None:
+            kept["words"] = None  # the halves' times are not joined: the phoneme check listens to the whole take
         return split_score, audio, joined, attempts
     return best[0], best[1], best[2], attempts
 
@@ -483,6 +499,44 @@ def _listed(opts: RenderOptions, source: str, lang: str):
     from folivox.qa import words
 
     return words.listed(source, lang, _qa_lexicon(tuple(opts.pronounce)))
+
+
+def _phoneme_words(opts: RenderOptions, source: str, lang: str):
+    """The fragment's listed words for the phoneme check, or [] when it is off or not for this language."""
+    from folivox.qa import phonemes
+
+    if not opts.qa or opts.qa_phonemes not in ("cpu", "cuda") or lang not in phonemes.LANGS or not opts.pronounce:
+        return []
+    return _listed(opts, source, lang)
+
+
+def _listen(asr, opts: RenderOptions, chunk: PlannedChunk, audio, sr: int, words, events: Events,
+            checkers: dict) -> list:
+    """The phoneme check of the kept take (folivox.qa.phonemes): the listed words that may not sound as their
+    entries say, each a warning; the take is kept either way. ``checkers``: the render's models, one per device."""
+    from folivox.qa import phonemes
+
+    lang = chunk.lang or opts.lang or "ru"
+    items = _phoneme_words(opts, chunk.source, lang) if asr is not None else []
+    if not items or not len(audio):
+        return []
+    device = phonemes.device(opts.qa_phonemes)
+    checker = checkers.get(device)
+    if checker is None:
+        checker = checkers[device] = phonemes.PhonemeChecker(device)
+    try:
+        flags = phonemes.listen(checker, audio, sr, chunk.source, lang, items, words)
+    except phonemes.Unavailable as e:
+        events.warning(f"The phoneme check of listed words is off: {e}")
+        opts.qa_phonemes = "off"
+        return []
+    except Exception as e:  # noqa: BLE001 — a check that cannot run must not lose the take
+        events.warning(f"The phoneme check failed for one fragment ({e})")
+        return []
+    for f in flags:
+        events.warning(f"Chapter {chunk.chapter + 1}, fragment {chunk.idx + 1}: «{f.word}» may not sound like "
+                       f"«{f.say}»; listen to it")
+    return flags
 
 
 def _must_hear(opts: RenderOptions, source: str, lang: str):
@@ -543,6 +597,7 @@ def synthesize_pending(journal: Journal, engine, voice, asr, opts: RenderOptions
     from folivox.tts.cloud import CostCapReached as CapHit
 
     prefetch = Prefetcher(engine, voice)
+    checkers: dict = {}  # the phoneme check's model, loaded on the first listed word
     try:
         clock = time.time()
         for pos, chunk in enumerate(todo):
@@ -552,9 +607,10 @@ def synthesize_pending(journal: Journal, engine, voice, asr, opts: RenderOptions
             for nxt in todo[pos: pos + 1 + max(LOOKAHEAD, engine.parallel)]:
                 prefetch.submit(nxt.key, nxt.text, _seed(nxt.key, 0), (voices or {}).get(nxt.speaker), nxt.lang)
             events.chunk_started(chunk)
+            kept: dict = {}
             sc, audio, hyp, attempts = _best_take(prefetch, asr, opts, chunk.key, chunk.text, chunk.source,
                                                   events=events, voice=(voices or {}).get(chunk.speaker),
-                                                  fragment_lang=chunk.lang)
+                                                  fragment_lang=chunk.lang, kept=kept)
             sr = engine.sample_rate
             if not len(audio):
                 # an empty take (the model or the trimmer left nothing) would be written as a 0-byte file that
@@ -567,6 +623,7 @@ def synthesize_pending(journal: Journal, engine, voice, asr, opts: RenderOptions
             take = Take(chunk.key, dur, sc if asr is not None else None, hyp, len(attempts), now - clock)
             clock = now
             journal.record(take)
+            _listen(asr, opts, chunk, audio, sr, kept.get("words"), events, checkers)
             events.chunk_done(chunk, take, attempts)
             for ci in sorted(waiting):
                 waiting[ci].discard(chunk.key)
@@ -982,6 +1039,10 @@ def render(book: Book, opts: RenderOptions, events: Events | None = None) -> Pat
             from folivox.text import names
 
             opts.qa_names = tuple(c.word for c in names.candidates(book, lang=opts.lang))
+        if opts.qa and not opts.qa_phonemes:  # the phoneme check of listed words: off unless turned on
+            from folivox import config
+
+            opts.qa_phonemes = config.qa_phonemes()
         if not cloud:
             for note in voice_accent_notes(journal, markup, opts):
                 events.warning(note)
