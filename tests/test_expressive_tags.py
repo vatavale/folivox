@@ -256,3 +256,26 @@ def test_a_render_tells_the_planner_its_engine():
     assert ctx.tags and ctx.engine == "cosyvoice3"  # before: CosyVoice 3 got no tags at all
     assert not tag_context(Markup(), 0, RenderOptions(output=Path("x.m4b"), tts="openai")).tags
 
+
+
+def test_fish_fragments_are_never_longer_than_one_server_chunk(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    from folivox.book import Block, BlockKind, Book, Section
+    from folivox.journal import Journal
+    from folivox.pipeline import Events, RenderOptions, plan
+    from folivox.tts import builds, native
+
+    monkeypatch.setattr(builds, "build_for", lambda *a, **k: SimpleNamespace(id="s2", revision="0" * 12))
+    long = " ".join([ALICE] * 12)  # about 1,250 characters, one paragraph
+    book = Book(title="T", lang="en", sections=[Section(title="One", blocks=[Block(BlockKind.PARAGRAPH, long)])])
+
+    def longest(tts: str) -> int:
+        j = Journal(tmp_path / tts)
+        plan(book, RenderOptions(output=tmp_path / "o.m4b", tts=tts, max_chars=5000, stress="none"), j, "v", Events())
+        n = max(len(c.text) for c in j.chunks())
+        j.close()
+        return n
+
+    assert longest("fish-s2") <= native.FISH_TEXT_CHUNK  # a server generation never cuts a fragment (or its tag)
+    assert longest("cosyvoice3") > native.FISH_TEXT_CHUNK  # other engines keep the length asked for

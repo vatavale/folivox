@@ -232,6 +232,10 @@ def plan(book: Book, opts: RenderOptions, journal: Journal, voice_id: str, event
         max_chars = min(opts.max_chars or engine.fragment_chars, engine.max_chars)
     else:
         max_chars = opts.max_chars or 300
+    if is_fish(opts.tts):  # one fragment, one generation on the server (see native.Server.speech)
+        from folivox.tts.native import FISH_TEXT_CHUNK
+
+        max_chars = min(max_chars, FISH_TEXT_CHUNK)
     copts = ChunkOptions(max_chars=max_chars, min_chars=min(opts.chunk.min_chars, max_chars), stress=stress,
                          lang=opts.lang or book.lang or "ru", pauses=opts.chunk.pauses,
                          speak_headings=opts.chunk.speak_headings, local_engine=not cloud, mixed=opts.chunk.mixed,
