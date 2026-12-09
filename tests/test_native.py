@@ -925,7 +925,10 @@ def test_drama3_layers_leave_room_for_the_quality_check(tmp_path, monkeypatch):
     assert ns.drama3_cpu_expert_layers(q3 / 2**30, 12.0, ns.drama3_residents_gb(12.0)) == 31
     assert ns.drama3_residents_gb(6.0) == 0 and ns.drama3_residents_gb(None) == 0
     gguf = tmp_path / "d.gguf"
-    with gguf.open("wb") as f:
+    gguf.touch()
+    if sys.platform == "win32":  # NTFS allocates the whole length unless the file is marked sparse first
+        subprocess.run(["fsutil", "sparse", "setflag", str(gguf)], check=True, capture_output=True)
+    with gguf.open("r+b") as f:
         f.truncate(q3)  # sparse: only its size is read
     monkeypatch.setattr(ns, "nvidia_memory_gb", lambda index=None: 12.0)
     assert ns.drama3_options(gguf, "cuda", 0) == (("fish_drama3.cpu_expert_layers", 31),)

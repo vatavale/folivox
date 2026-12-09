@@ -1,6 +1,8 @@
 """VoxCPM2 on the native runtime: its model in the catalog, the engine, what its text is made of, and its reference
 encoder's room. No server, no weights: a sparse file stands in for the model."""
 import json
+import subprocess
+import sys
 from types import SimpleNamespace
 
 import numpy as np
@@ -46,7 +48,10 @@ def installed(tmp_path, monkeypatch, *declared: str):
     monkeypatch.setenv(ns.BACKEND_ENV, "cpu")
     model = ns.weights_dir() / MODEL
     model.parent.mkdir(parents=True, exist_ok=True)
-    with model.open("wb") as f:  # sparse, at the pinned size
+    model.touch()
+    if sys.platform == "win32":  # NTFS allocates the whole length unless the file is marked sparse first
+        subprocess.run(["fsutil", "sparse", "setflag", str(model)], check=True, capture_output=True)
+    with model.open("r+b") as f:  # sparse, at the pinned size
         f.truncate(MODEL_SIZE)
     return server
 
