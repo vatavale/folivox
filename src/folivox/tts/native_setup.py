@@ -149,6 +149,33 @@ def log_file() -> Path:
     return root() / "logs" / "audiocpp_server.log"
 
 
+def reference_cache_dir() -> Path:
+    """Where a Fish S2 server keeps its encoded reference voices across restarts (fish_audio.reference_cache_dir)."""
+    return root() / "reference-cache"
+
+
+def declared_session_options(server: Path, family: str) -> frozenset[str]:
+    """The session options the audio.cpp server at ``server`` declares for ``family`` (its model_specs/<family>.json,
+    which every release ships beside the executable), as ``family.option`` names; empty when the file is missing or
+    cannot be read. Folivox sets a newer option only on a server that declares it, so an older release keeps its
+    defaults instead of refusing an option it does not know."""
+    spec = server.parent / "model_specs" / f"{family}.json"
+    try:
+        mtime = spec.stat().st_mtime_ns
+    except OSError:
+        return frozenset()
+    return _declared(str(spec), mtime, family)
+
+
+@lru_cache(maxsize=16)
+def _declared(spec: str, _mtime: int, family: str) -> frozenset[str]:
+    try:
+        names = [o["name"] for o in json.loads(Path(spec).read_text(encoding="utf-8"))["options"]["session"]]
+    except (OSError, ValueError, KeyError, TypeError):
+        return frozenset()
+    return frozenset(f"{family}.{n}" for n in names if isinstance(n, str))
+
+
 @lru_cache(maxsize=1)
 def under_rosetta() -> bool:
     """True when this (x86_64) Python runs translated by Rosetta on Apple Silicon: no Metal / MLX then."""

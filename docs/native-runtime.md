@@ -103,7 +103,7 @@ container there; use the default PyTorch engine, which does use CUDA.
 `folivox runtime build-help [macos|linux-cuda|linux-vulkan|windows-cuda|windows-vulkan|amd-hip]` prints this from the
 catalog (`src/folivox/tts/native_catalog.json`, section `sources`):
 
-* engine: <https://github.com/0xShug0/audio.cpp> (release `v0.9.4`, Apache-2.0); prebuilt archives are listed above
+* engine: <https://github.com/0xShug0/audio.cpp> (release `v0.9.8`, Apache-2.0); prebuilt archives are listed above
 * models: <https://huggingface.co/audio-cpp/audio.cpp-gguf> (CosyVoice 3, Fish S2 Pro); every model keeps its own licence
 * Drama 3: in the release binaries since v0.9.4; weights are in `Jmica/Drama-3-GGUF` (the V2 checkpoint, pinned
   commit and sha256 in the catalog). On an NVIDIA card smaller than the file, Folivox keeps part of the 40 expert
@@ -145,6 +145,17 @@ numbers.
 see [Fish Audio engines](fish-engines.md#native-builds-audiocpp-any-platform-experimental)). Measured once on the M3 Pro (see the Fish page): S2 Pro Q8 RTF 2.52 and bf16 RTF 4.03, QA scores 0.004 and
 0.002; both slower than the MLX builds there. Without the switch
 Fish keeps using its MLX builds on Apple Silicon. S2 Pro and Drama 3 (`drama3-native-q2`, `drama3-native-q3`) use the stock audio.cpp release (Drama 3 since v0.9.4).
+
+On a server whose `model_specs/<family>.json` declares them, Folivox also sets these session options; an older server
+is started without them:
+
+* `codec_window_frames` 32 and `codec_overlap` (S2 and Drama 3): the codec decodes the generation in windows while the
+  model is still generating, instead of the whole generation in one graph at the end, which can fill a 12 GB card;
+* `fish_drama3.reuse_prefill`: a retake of a one-chunk fragment reuses the last prefill (the same codes);
+* `fish_drama3.cpu_expert_mmap`: the expert layers kept on the CPU read their banks from the GGUF's read-only mapping
+  instead of a copy in memory (the same audio, a faster load and about 10 GB less RAM);
+* `fish_audio.reference_cache_dir`: S2 keeps encoded reference voices in `reference-cache` in the native data folder,
+  so a restarted server does not encode a voice again.
 
 ## Licences
 

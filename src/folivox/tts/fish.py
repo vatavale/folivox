@@ -33,6 +33,11 @@ LOAD_TIMEOUT = 900.0  # reading 20+ GB of weights and the kernel warm-up
 # re-encodes a reference at every change of voice (about 0.2-0.3 s on an RTX 3080 Ti). The server keys an entry on the
 # sample's content, so a voice never gets another's codes; an entry is a few kB.
 REFERENCE_SLOTS = 8
+# The native codec decodes a finished generation in windows of this many frames (audio.cpp's codec_window_frames;
+# 0, its default, decodes the whole generation in one graph). On a 12 GB RTX 3080 Ti a 580-character Drama 3 take's
+# whole decode took 21.9 s, or 49.4 s once it spilled into shared memory; in windows of 32 frames it took 1.4 s with a
+# graph of about 0.4 GB, and with codec_overlap the windows are decoded while the model still generates.
+CODEC_WINDOW_FRAMES = 32
 
 
 class FishError(RuntimeError):
@@ -50,6 +55,22 @@ def to_reference_wav(src: Path, dst: Path) -> Path:
         dst.unlink(missing_ok=True)  # a partial file would be taken for a finished one next time
         raise FishError(f"Could not prepare the reference voice {src.name}: {r.stderr.strip()[-300:]}")
     return dst
+
+
+def session_options(family: str, declared: frozenset[str]) -> tuple[tuple[str, object], ...]:
+    """The newer session options of a native Fish server, each only when the server declares it
+    (native_setup.declared_session_options): for both models the windowed codec decode, overlapped with generation;
+    for Drama 3, reuse of the last prefill on a retake (the same codes) and CPU expert layers that read their banks
+    from the GGUF's read-only mapping instead of a copy in memory; for S2, encoded reference voices kept on disk."""
+    from folivox.tts import native_setup
+
+    wanted: list[tuple[str, object]] = [(f"{family}.codec_window_frames", CODEC_WINDOW_FRAMES),
+                                        (f"{family}.codec_overlap", True)]
+    if family == "fish_drama3":
+        wanted += [("fish_drama3.reuse_prefill", True), ("fish_drama3.cpu_expert_mmap", True)]
+    else:
+        wanted.append(("fish_audio.reference_cache_dir", str(native_setup.reference_cache_dir())))
+    return tuple((k, v) for k, v in wanted if k in declared)
 
 
 class _Worker:
@@ -206,6 +227,7 @@ class FishEngine(TTSEngine):
             opts = native_setup.drama3_options(gguf, backend, device, config.native_options().get(
                 "drama3_cpu_expert_layers")) if family == "fish_drama3" else (
                 ("fish_audio.reference_cache_slots", REFERENCE_SLOTS),)
+            opts += session_options(family, native_setup.declared_session_options(server, family))
             self._server = native.acquire(native.Spec(server, gguf, backend, family=family, device=device,
                                                       options=opts))
         except native_setup.NativeError as e:

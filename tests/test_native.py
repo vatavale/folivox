@@ -569,6 +569,68 @@ def test_the_s2_server_keeps_several_references(fake_engine, tmp_path, monkeypat
     assert model["session_options"]["fish_audio.reference_cache_slots"] >= 4
 
 
+def _declare(server: Path, family: str, *names: str) -> None:
+    """A model_specs/<family>.json beside a (fake) server, in the layout of audio.cpp's releases, declaring these
+    session options."""
+    specs = server.parent / "model_specs"
+    specs.mkdir(exist_ok=True)
+    session = [{"name": n, "type": "int", "required": False} for n in names]
+    (specs / f"{family}.json").write_text(json.dumps({"family": family, "options": {"session": session}}),
+                                          encoding="utf-8")
+
+
+def _native_fish_started(engine_cls, tmp_path) -> dict:
+    """The session options a native Fish engine started its (fake) server with."""
+    engine = engine_cls(build="auto", runtime="native")
+    try:
+        engine.synthesize("One voice.", Voice(tmp_path / "ref.wav", "Hello.", 6.0), seed=3)
+    finally:
+        engine.close()
+        native.shutdown_all()
+    cfg = json.loads((tmp_path / "configs.jsonl").read_text(encoding="utf-8").splitlines()[-1])
+    return cfg["models"][0]["session_options"]
+
+
+@pytest.fixture
+def native_fish(fake_engine, tmp_path, monkeypatch):
+    from folivox.tts import builds, fish, fish_setup, licences
+
+    monkeypatch.setenv("FAKE_CONFIG_LOG", str(tmp_path / "configs.jsonl"))
+    monkeypatch.setattr(builds, "detect_hardware", lambda: builds.Hardware("darwin", "arm64", 64.0, 50.0))
+    monkeypatch.setattr(fish_setup, "is_ready", lambda b: True)
+    monkeypatch.setattr(licences, "require", lambda b: None)
+    monkeypatch.setattr(fish, "to_reference_wav", lambda src, dst: Path(src))
+    monkeypatch.setattr(builds, "weights_dir", lambda b: tmp_path / "w")
+    return fish
+
+
+def test_s2_gets_the_newer_session_options_only_from_a_server_that_declares_them(native_fish, tmp_path):
+    """The codec window with its overlap, and encoded reference voices kept on disk: an older release, which does not
+    declare them (or whose model spec cannot be read), is started as before."""
+    old = _native_fish_started(native_fish.FishS2Engine, tmp_path)
+    assert set(old) == {"fish_audio.reference_cache_slots"}
+    _declare(tmp_path / "audiocpp_server", "fish_audio", "reference_cache_slots", "codec_window_frames",
+             "codec_overlap", "reference_cache_dir", "cpu_expert_mmap")
+    new = _native_fish_started(native_fish.FishS2Engine, tmp_path)
+    assert new == {"fish_audio.reference_cache_slots": old["fish_audio.reference_cache_slots"],
+                   "fish_audio.codec_window_frames": 32, "fish_audio.codec_overlap": True,
+                   "fish_audio.reference_cache_dir": str(ns.root() / "reference-cache")}  # S2 has no experts
+    (tmp_path / "model_specs" / "fish_audio.json").write_text("{not json", encoding="utf-8")
+    assert _native_fish_started(native_fish.FishS2Engine, tmp_path) == old  # unreadable: nothing newer is sent
+
+
+def test_drama3_gets_the_newer_session_options_only_from_a_server_that_declares_them(native_fish, tmp_path):
+    """Drama 3 also reuses the prefill on a retake and reads its CPU expert banks from the GGUF's mapping."""
+    assert _native_fish_started(native_fish.FishDrama3Engine, tmp_path) == {}
+    _declare(tmp_path / "audiocpp_server", "fish_drama3", "cpu_expert_layers", "codec_window_frames")
+    assert _native_fish_started(native_fish.FishDrama3Engine, tmp_path) == {"fish_drama3.codec_window_frames": 32}
+    _declare(tmp_path / "audiocpp_server", "fish_drama3", "cpu_expert_layers", "codec_window_frames",
+             "codec_overlap", "reuse_prefill", "cpu_expert_mmap", "reference_cache_dir")
+    assert _native_fish_started(native_fish.FishDrama3Engine, tmp_path) == {
+        "fish_drama3.codec_window_frames": 32, "fish_drama3.codec_overlap": True,
+        "fish_drama3.reuse_prefill": True, "fish_drama3.cpu_expert_mmap": True}
+
+
 def test_native_fish_slower_than_mlx_is_said_so():
     from folivox.tts import builds
 

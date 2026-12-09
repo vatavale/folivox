@@ -1,11 +1,11 @@
 {
- "release": "v0.9.4",
- "download_base": "https://github.com/0xShug0/audio.cpp/releases/download/v0.9.4/",
+ "release": "v0.9.8",
+ "download_base": "https://github.com/0xShug0/audio.cpp/releases/download/v0.9.8/",
  "repo": "https://github.com/0xShug0/audio.cpp",
  "licence": {
   "name": "Apache-2.0",
   "holder": "ShugoAI LLC",
-  "url": "https://github.com/0xShug0/audio.cpp/blob/v0.9.4/LICENSE"
+  "url": "https://github.com/0xShug0/audio.cpp/blob/v0.9.8/LICENSE"
  },
  "auto_ok": [],
  "binaries": [
@@ -17,9 +17,9 @@
    "note": "",
    "assets": [
     {
-     "name": "audio-v0.9.4-bin-macos-arm64-metal.tar.gz",
-     "size": 36947118,
-     "sha256": "5722c4f33e56114345965c0dee472a9239218f7499ace6393bba6a951a41b86a"
+     "name": "audio-v0.9.8-bin-macos-arm64-metal.tar.gz",
+     "size": 44993254,
+     "sha256": "1382a6e0f0127e252b6fd2a9ceb1c7456d631b302b2c99ce7e1ef4183bb4b371"
     }
    ]
   },
@@ -31,14 +31,14 @@
    "note": "NVIDIA driver 580 or newer, GPU compute capability 7.5 or newer (RTX 20 series and later)",
    "assets": [
     {
-     "name": "audio-v0.9.4-bin-windows-x64-cuda13.3.zip",
-     "size": 279188412,
-     "sha256": "b05eceb8aa0a29e618b3af87e0c2fd0fb665034d181096eb868ed856bf656b8b"
+     "name": "audio-v0.9.8-bin-windows-x64-cuda13.3.zip",
+     "size": 286834632,
+     "sha256": "2cc9080481dc3387dfec1ab61993b80b7ba322e90e4818969512fb7b7dbd7003"
     },
     {
-     "name": "audio-v0.9.4-cudart-windows-x64-cuda13.3.zip",
+     "name": "audio-v0.9.8-cudart-windows-x64-cuda13.3.zip",
      "size": 575457454,
-     "sha256": "b93fa9b9cb875ccea1aa81cb09fd6b02c9afda133de73bd119a73ff5d8db6d96"
+     "sha256": "fafd520e0c8b8183fe7fe7788cda21f4ae0afe011f0f939b2a846f8dd190c09d"
     }
    ]
   },
@@ -50,14 +50,14 @@
    "note": "NVIDIA GPU with an older driver",
    "assets": [
     {
-     "name": "audio-v0.9.4-bin-windows-x64-cuda12.4.zip",
-     "size": 467800419,
-     "sha256": "e85d829e121a424a960d9ad293536b7ada74ea845b1c12fcf2991ec09a224d1e"
+     "name": "audio-v0.9.8-bin-windows-x64-cuda12.4.zip",
+     "size": 475886833,
+     "sha256": "5236e4919ea3f1f567a85ae1732ce0ec591edc8805c014bec6ee413131cf2801"
     },
     {
-     "name": "audio-v0.9.4-cudart-windows-x64-cuda12.4.zip",
+     "name": "audio-v0.9.8-cudart-windows-x64-cuda12.4.zip",
      "size": 607273675,
-     "sha256": "efb58667b95bcb32e89ddf87811664e6ffdced3fe7015ddcc077599ed5f44bb2"
+     "sha256": "b40bf8279d8bcbe2547eafa8eb0c8acbb9b4d281c002e0a6abbf3daadeeaf08e"
     }
    ]
   },
@@ -69,9 +69,9 @@
    "note": "any GPU with a Vulkan 1.1 driver (AMD, Intel, NVIDIA)",
    "assets": [
     {
-     "name": "audio-v0.9.4-bin-windows-x64-vulkan.zip",
-     "size": 84083745,
-     "sha256": "804f70cf47c7b8450ef37e76fc04ecee71728345061f6e749a412932dd7db7a7"
+     "name": "audio-v0.9.8-bin-windows-x64-vulkan.zip",
+     "size": 90758647,
+     "sha256": "e070fedd88dd7c109d2782aa0e74f8f4b186034cf9528c1aed712f0a833a5624"
     }
    ]
   },
@@ -83,14 +83,14 @@
    "note": "NVIDIA GPU with compute capability 7.5 or newer (RTX 20 series and later); ran on driver 561 in WSL2. Needs NCCL (the PyTorch CUDA wheels and the Folivox cuda image carry it). Meant for Docker with the NVIDIA Container Toolkit, where Vulkan often does not work",
    "assets": [
     {
-     "name": "audio-v0.9.4-bin-ubuntu-x64-cuda12.8-colab.tar.gz",
-     "size": 229825141,
-     "sha256": "5b6708aa781a8a7b08d506abc6104ff9e642cb33c4271c768e81205c4c8df686"
+     "name": "audio-v0.9.8-bin-ubuntu-x64-cuda12.8-colab.tar.gz",
+     "size": 236328304,
+     "sha256": "412fd386ad79e722378edd07d6227682bcff096834e11aefa9227c11c75fac6d"
     },
     {
-     "name": "audio-v0.9.4-cudart-ubuntu-x64-cuda12.8.tar.gz",
-     "size": 787014404,
-     "sha256": "48ab6515a4a924c128309bdeebed10c8e6a647f0399e66d46c986c6ba4e7c50f"
+     "name": "audio-v0.9.8-cudart-ubuntu-x64-cuda12.8.tar.gz",
+     "size": 787021645,
+     "sha256": "56dd1dbc08d0da2b6455234c5940bf422fda0b107bcc9e2978d840507b37d158"
     }
    ]
   },
@@ -102,9 +102,9 @@
    "note": "any GPU with a Vulkan 1.1 driver; the portable build, because the plain one crashes with an illegal instruction on CPUs without AVX-512 (Ryzen 5000)",
    "assets": [
     {
-     "name": "audio-v0.9.4-bin-ubuntu-x64-vulkan-portable.tar.gz",
-     "size": 87776393,
-     "sha256": "82808683beb5da2987abbdca5ba3b93622eb93568eda8d92acf1f7314a26dbab"
+     "name": "audio-v0.9.8-bin-ubuntu-x64-vulkan-portable.tar.gz",
+     "size": 91554076,
+     "sha256": "0c37d0bb525408def9835421974c522d40f0e89c3f19f664e030391b8680d735"
     }
    ]
   }
@@ -183,7 +183,7 @@
   "upstream": {
    "repo": "https://github.com/0xShug0/audio.cpp",
    "docs": "https://github.com/0xShug0/audio.cpp#build-yourself",
-   "release": "v0.9.4",
+   "release": "v0.9.8",
    "gguf": "https://huggingface.co/audio-cpp/audio.cpp-gguf",
    "note": "Apache-2.0 code; every model keeps its own licence (docs/model_licenses.md in the repository)"
   },
