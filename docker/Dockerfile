@@ -35,7 +35,7 @@ LABEL org.opencontainers.image.source="https://github.com/vatavale/folivox" \
       org.opencontainers.image.description="Folivox studio: e-books to chaptered audiobooks, locally (${VARIANT})" \
       org.opencontainers.image.licenses="Apache-2.0"
 RUN apt-get update \
- && apt-get install -y --no-install-recommends ffmpeg tini libsndfile1 libvulkan1 util-linux ca-certificates \
+ && apt-get install -y --no-install-recommends ffmpeg tini libsndfile1 libvulkan1 util-linux ca-certificates espeak-ng \
  && rm -rf /var/lib/apt/lists/* \
  && groupadd -g 1000 folivox && useradd -u 1000 -g 1000 -m -d /home/folivox -s /usr/sbin/nologin folivox \
  && mkdir -p /data /audiobooks /work && chown folivox:folivox /data /audiobooks /work

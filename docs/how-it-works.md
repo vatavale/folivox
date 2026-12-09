@@ -21,7 +21,8 @@
    requires every must-hear word (the book's names, [Words to check](pronunciation.md#words-to-check) entries,
    words capitalised in mid-sentence) to be heard as its spelling or its respelling. At every level a Words to
    check entry counts as read right when Whisper writes its spelling or its respelling, and a fragment under 40
-   characters (a title) is not judged on its speaking rate.
+   characters (a title) is not judged on its speaking rate. With `--qa-phonemes` (English) a phoneme recogniser
+   then listens to each listed word in the kept take and warns when it may not sound as listed; nothing is retaken.
 5. **Assemble** — fragments are joined with structural pauses (sentence < paragraph < heading <
    chapter), loudness-normalised (EBU R128, −18 LUFS) and encoded to AAC in an `.m4b` with chapters.
 

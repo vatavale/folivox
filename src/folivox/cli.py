@@ -345,6 +345,10 @@ def render(
                             help="Check every fragment with speech recognition and retake mismatches (on)."),
     qa_level: str = typer.Option("standard", "--qa-level", rich_help_panel=P_QA,
                                  help="How strict QA is: low | standard | high (stricter means more retakes)."),
+    qa_phonemes: str | None = typer.Option(None, "--qa-phonemes", rich_help_panel=P_QA,
+                                           show_default="off; FOLIVOX_QA_PHONEMES, or [qa] phonemes",
+                                           help="Listen to listed words by their phonemes and warn (English, "
+                                                "never a retake): off | cpu | cuda."),
     takes: int | None = typer.Option(None, "--takes", rich_help_panel=P_QA, show_default="3 local, 2 cloud",
                                      help="Max takes per fragment when QA finds a mismatch (cloud takes are billed)."),
     tts: str | None = typer.Option(None, "--tts", rich_help_panel=P_PROVIDERS,
@@ -431,6 +435,7 @@ def render(
     book = _load(book_path, lang)
     try:
         runtime_name = config.runtime(runtime)
+        qa_phonemes = config.qa_phonemes(qa_phonemes)
     except ValueError as e:
         console.print(f"[red]{e}[/]")
         raise typer.Exit(2) from None
@@ -485,7 +490,7 @@ def render(
                          lang=book.lang, speed=speed, device=device.value, threads=threads,
                          model_dir=str(model_dir) if model_dir else None, qa=qa,
         qa_threshold=QA_LEVELS.get(qa_level, QA_LEVELS["standard"]),
-        qa_level=qa_level if qa_level in QA_LEVELS else "standard",
+        qa_level=qa_level if qa_level in QA_LEVELS else "standard", qa_phonemes=qa_phonemes,
                          max_takes=takes or (2 if cloud else 3), mp3=mp3,
                          bitrate=bitrate, llm=llm.value, tts=tts_name, runtime=runtime_name, tts_build=tts_build,
                          tts_model=tts_model, tts_voice=tts_voice,

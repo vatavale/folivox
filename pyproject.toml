@@ -71,6 +71,9 @@ qa = [
     "mlx-whisper>=0.4; sys_platform == 'darwin' and platform_machine == 'arm64'",
     "faster-whisper>=1.0; sys_platform != 'darwin' or platform_machine != 'arm64'",
 ]
+# The phoneme check of listed words (`--qa-phonemes`): torch and transformers as `tts` pins them, Whisper's word times.
+# It also needs the espeak-ng program (apt/brew install espeak-ng; GPL-3.0, run as a program, never imported).
+phonemes = ["folivox[tts,qa]"]
 # Optional noise reduction for voice samples.
 denoise = ["noisereduce>=3"]
 # Local web interface: `folivox ui`.

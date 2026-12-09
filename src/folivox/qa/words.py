@@ -186,6 +186,7 @@ class MustHear:
     tokens: tuple[str, ...]
     forms: tuple[str, ...]  # the spelling and the respelling
     respellings: tuple[str, ...] = ()  # the forms that are respellings, heard by their sounds (:func:`said_as`)
+    phonemes: str = ""  # a Words to check entry's own phonemes (``[K][W][OW1][TH]``), for folivox.qa.phonemes
 
 
 def listed(source: str, lang: str = "en", lexicon=None) -> list[MustHear]:
@@ -204,24 +205,29 @@ def must_hear(source: str, lang: str = "en", lexicon=None, names=(), capitalised
     fn = function_words(lang)
     out: dict[tuple[str, ...], set[str]] = {}
     said: dict[tuple[str, ...], set[str]] = {}
+    phones: dict[tuple[str, ...], str] = {}
 
-    def add(text: str, *forms: str, respelling: str = "") -> None:
+    def add(text: str, *forms: str, respelling: str = "", phonemes: str = "") -> None:
         toks = tuple(canonical(text, lang).split())
         if toks and not all(t in fn for t in toks):
             out.setdefault(toks, set()).update(f for f in (*forms, respelling) if f)
             if respelling:
                 said.setdefault(toks, set()).add(respelling)
+            if phonemes:
+                phones.setdefault(toks, phonemes)
 
     for e in getattr(lexicon, "entries", None) or ():
         word = e.word.rstrip("*")
         plain = _strip(e.plain) if e.plain else ""
+        rich = e.rich if e.phonemes else ""
         if plain and re.search(rf"(?<!\w){re.escape(plain)}", source, re.IGNORECASE):
-            add(plain, word, respelling=plain)  # the check text holds it (Lexicon.apply(quality_control=True))
+            # the check text holds it (Lexicon.apply(quality_control=True))
+            add(plain, word, respelling=plain, phonemes=rich)
         elif e.pattern.search(source):
-            add(word, word, respelling=plain or "")  # given only as phonemes: the check text keeps the word
+            add(word, word, respelling=plain or "", phonemes=rich)  # only phonemes: the check text keeps the word
 
     def made(toks: tuple[str, ...], forms: set[str]) -> MustHear:
-        return MustHear(toks, tuple(sorted(forms)), tuple(sorted(said.get(toks, ()))))
+        return MustHear(toks, tuple(sorted(forms)), tuple(sorted(said.get(toks, ()))), phones.get(toks, ""))
 
     if not capitalised:
         return [made(t, f) for t, f in out.items()]
