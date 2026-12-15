@@ -186,7 +186,7 @@ class OpenAICompatible(LLM):
 
     name = "openai"
 
-    def __init__(self, model: str = "gpt-5-mini", base_url: str = "https://api.openai.com/v1",
+    def __init__(self, model: str = "gpt-6.1-terra", base_url: str = "https://api.openai.com/v1",
                  api_key_env: str = "OPENAI_API_KEY", price_in: float | None = None, price_out: float | None = None,
                  temperature: float | None = None, reasoning_effort: str | None = None):
         from folivox.config import api_key
