@@ -159,6 +159,28 @@ pass N USD (each call is judged by its prompt and the longest reply so far); the
 so the same command with a higher cap carries on. There is no cap unless you set one, and a cap needs a
 known price.
 
+**Your own OpenAI-compatible server or proxy.** `--llm openai` works with anything that answers OpenAI's Chat
+Completions (`POST <base_url>/chat/completions`): a llama.cpp or vLLM server, LM Studio, Ollama's own `/v1`, a
+router, or a local proxy in front of another service. Point `[llm.openai]` at it:
+
+```toml
+[llm.openai]
+base_url = "http://127.0.0.1:8080/v1"   # the server's address, up to /v1
+model = "the-model-it-serves"
+api_key_env = "PROXY_KEY"               # Folivox always sends a key: any text will do if the server needs none
+price_in = 0                            # free to you: the estimate shows $0 and --max-cost can be used
+price_out = 0
+```
+
+```bash
+export PROXY_KEY=dummy
+folivox markup auto book.epub --llm openai
+```
+
+The server must speak Chat Completions: one that only offers OpenAI's Responses API is not understood. JSON
+answers are asked for in the prompt, not enforced by a schema, so a strong model works best. Whether a proxy may
+use a chat subscription (rather than an API key) is up to that service's terms: check them first.
+
 A small test on an Apple-silicon Mac with 36 GB (made-up texts of 20 paragraphs, 15 with speech, the same story in
 English, Russian, German and Spanish; counted: paragraphs whose quoted speech went to the right character):
 
