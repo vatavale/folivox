@@ -1,5 +1,19 @@
 [
  {
+  "version": "0.1.0.481",
+  "date": "2026-12-20",
+  "items": [
+   {
+    "type": "new",
+    "text": "Offline mode: renders never use the internet. Turn it on with the switch at the bottom of the studio, with --offline, FOLIVOX_OFFLINE=1, or offline = true under [network] in config.toml. A missing model or an online engine is reported before the render starts, with the command that fixes it. Run folivox setup --offline once while online to download everything a render needs; folivox doctor shows which models are on disk."
+   },
+   {
+    "type": "fix",
+    "text": "A render no longer asks the model server about models it already has. On networks that drop or intercept connections (a firewall, a proxy, a router that blocks outgoing traffic) that request could hang or fail and stop the whole render."
+   }
+  ]
+ },
+ {
   "version": "0.1.0.475",
   "date": "2026-12-09",
   "items": [
