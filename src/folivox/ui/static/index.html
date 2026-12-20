@@ -263,6 +263,14 @@ textarea { font:inherit; color:inherit; background:var(--card); border:1px solid
 @media (max-width:560px) { .done-card { flex-direction:column; align-items:flex-start; } .runbar.redo .big-go { width:auto; } }
 dialog { border:1px solid var(--line); border-radius:14px; background:var(--card); color:var(--ink); width:min(680px,94vw); padding:20px 22px; }
 .foot { max-width:1100px; margin:28px auto 18px; padding:12px 16px 0; border-top:1px solid var(--line); display:flex; gap:12px; align-items:center; justify-content:center; color:var(--mute); font-size:13px; }
+.foot { flex-wrap:wrap; }
+.offsw { display:inline-flex; align-items:center; gap:7px; cursor:pointer; user-select:none; }
+.offsw:hover { color:var(--ink); }
+.offsw input { appearance:none; position:relative; flex:none; width:30px; height:17px; margin:0; border-radius:99px; border:1px solid var(--line); background:var(--card); cursor:pointer; transition:background .15s, border-color .15s; }
+.offsw input::before { content:""; position:absolute; top:2px; inset-inline-start:2px; width:11px; height:11px; border-radius:50%; background:var(--mute); transition:inset-inline-start .15s, background .15s; }
+.offsw input:checked { background:var(--accent); border-color:var(--accent); } .offsw input:checked::before { inset-inline-start:15px; background:var(--accent-ink); }
+.offsw input:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+.off-note { flex-basis:100%; margin:0; text-align:center; font-size:12.5px; }
 .chg-body { max-height:60vh; overflow:auto; font-size:13px; line-height:1.5; padding-inline-end:6px; }
 .chg-body h4 { margin:18px 0 6px; padding-bottom:5px; border-bottom:1px solid var(--line); font-size:14px; display:flex; align-items:baseline; gap:8px; } .chg-body > div:first-child h4 { margin-top:4px; }
 .chg-body h4 small { color:var(--mute); font-weight:400; font-size:12px; }
@@ -670,7 +678,7 @@ dialog ul { padding-inline-start:18px; margin:10px 0; } dialog li { margin:6px 0
   </div>
 </details>
 </main>
-<footer class="foot"><span id="foot-ver">Folivox</span><button type="button" id="foot-new" class="chip" data-i18n="foot.new">What's new</button></footer>
+<footer class="foot"><span id="foot-ver">Folivox</span><button type="button" id="foot-new" class="chip" data-i18n="foot.new">What's new</button><label class="offsw" data-i18n-attr="title:foot.offline_tip" title="Renders never use the internet: models must already be on this computer. Online engines are refused."><input type="checkbox" id="off-on" role="switch"><span data-i18n="foot.offline">Offline mode</span></label><p id="off-note" class="off-note" role="status" hidden></p></footer>
 <dialog id="mk-stopdlg" aria-labelledby="mk-stopmsg">
   <p id="mk-stopmsg" data-i18n="mk.stop.confirm">Automatic markup is running. Closing the editor will stop it.</p>
   <div class="row"><button type="button" class="primary" id="mk-stop-keep" data-i18n="mk.stop.keep">Keep working</button>
@@ -3297,6 +3305,22 @@ $("#foot-new").addEventListener("click", async () => {
   $("#chg-dlg").showModal();
 });
 $("#chg-close").addEventListener("click", () => $("#chg-dlg").close());
+// Footer: offline mode. Saved in config.toml; renders started from now on never use the internet.
+let OFF = null;
+const OFF_NAMES = { voice: "off.m.voice", asr: "off.m.asr", stress: "off.m.stress" };  // the models /api/offline reports
+function offShow() {
+  if (!OFF) return;
+  $("#off-on").checked = OFF.on;
+  const miss = OFF.models.filter(m => !m.ready).map(m => OFF_NAMES[m.key] ? t(OFF_NAMES[m.key]) : m.key);
+  const note = $("#off-note"); note.hidden = !(OFF.on && miss.length);
+  note.textContent = miss.length ? t("foot.offline_missing", { models: miss.join(", ") }) : "";
+}
+async function offLoad() { try { OFF = await api("/api/offline"); offShow(); } catch (e) { /* an older server: no switch state */ } }
+$("#off-on").addEventListener("change", async e => {
+  const on = e.target.checked;
+  try { OFF = await api("/api/offline", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ on }) }); offShow(); }
+  catch (err) { e.target.checked = !on; const note = $("#off-note"); note.hidden = false; note.textContent = err.message; }
+});
 // After a language switch: rebuild what JS drew (static markup is handled by applyI18n).
 let uiReady = false;
 function refreshUi() {
@@ -3309,11 +3333,11 @@ function refreshUi() {
   if (ENG.list.length) engRelabel();
   if (!$("#genvoice").hidden && GP.prov) { gpLoad(); gpTexts(GP.textSrc); if (GP.takes.length) gpShowTakes(); }
   if (av) showSample();
-  loadSettings().catch(() => {}); loadKeys().catch(() => {});
+  loadSettings().catch(() => {}); loadKeys().catch(() => {}); offShow();
 }
 (async () => {
   CAT_EN = await loadCatalog("en"); await setUiLang(pickUiLang(), false); engLoad();
-  try { checkServer(); await loadSettings(); rtRefresh(); loadKeys().catch(() => {}); await restoreSession(); loadRecent(); await reconcile(); setInterval(reconcile, 4000); uiReady = true; }
+  try { checkServer(); await loadSettings(); rtRefresh(); loadKeys().catch(() => {}); offLoad(); await restoreSession(); loadRecent(); await reconcile(); setInterval(reconcile, 4000); uiReady = true; }
   catch (e) {
     document.body.insertAdjacentHTML("afterbegin", `<div class="bootfail" role="alert"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg><div><b>${t("boot.title")}</b><p>${t("boot.hint")}</p><small>${esc(e.message)}</small></div></div>`);
   }

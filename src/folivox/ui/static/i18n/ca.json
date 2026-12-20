@@ -758,5 +758,11 @@
  "mk.fish.made": "Veu nova: {d}",
  "mk.fish.design": "Descriu una veu nova…",
  "mk.fish.ask": "Descriu la veu en poques paraules (edat, sexe, timbre, estil):",
- "av.find.busy": "Cercant un fragment de veu net… un vídeo llarg pot trigar uns minuts"
+ "av.find.busy": "Cercant un fragment de veu net… un vídeo llarg pot trigar uns minuts",
+ "foot.offline": "Mode fora de línia",
+ "foot.offline_tip": "Les conversions no fan servir mai internet: els models ja han de ser en aquest ordinador. Els motors en línia es rebutgen.",
+ "foot.offline_missing": "Encara no baixat: {models}. Executeu folivox setup --offline un cop mentre tingueu connexió.",
+ "off.m.voice": "model de veu CosyVoice 3",
+ "off.m.asr": "reconeixement de veu per al control de qualitat",
+ "off.m.stress": "model d'accentuació russa (només llibres en rus)"
 }

@@ -758,5 +758,11 @@
  "mk.fish.made": "新声音：{d}",
  "mk.fish.design": "描述新声音……",
  "mk.fish.ask": "用几个词描述声音（年龄、性别、音色、风格）：",
- "av.find.busy": "正在寻找清晰的语音片段… 较长的视频可能需要几分钟"
+ "av.find.busy": "正在寻找清晰的语音片段… 较长的视频可能需要几分钟",
+ "foot.offline": "离线模式",
+ "foot.offline_tip": "生成有声书时绝不使用互联网：模型必须已在本机上。在线引擎将被拒绝。",
+ "foot.offline_missing": "尚未下载：{models}。请在联网时运行一次 folivox setup --offline。",
+ "off.m.voice": "CosyVoice 3 语音模型",
+ "off.m.asr": "用于质量检查的语音识别",
+ "off.m.stress": "俄语重音模型（仅限俄语图书）"
 }

@@ -758,5 +758,11 @@
  "mk.fish.made": "Ný rödd: {d}",
  "mk.fish.design": "Lýsa nýrri rödd…",
  "mk.fish.ask": "Lýstu röddinni í fáum orðum (aldur, kyn, tónn, framkoma):",
- "av.find.busy": "Leita að hreinum talkafla… langt myndband getur tekið nokkrar mínútur"
+ "av.find.busy": "Leita að hreinum talkafla… langt myndband getur tekið nokkrar mínútur",
+ "foot.offline": "Ónettengd stilling",
+ "foot.offline_tip": "Upplestur notar aldrei netið: líkönin verða að vera þegar á þessari tölvu. Nettengdum vélum er hafnað.",
+ "foot.offline_missing": "Ekki sótt enn: {models}. Keyrðu folivox setup --offline einu sinni á meðan þú ert nettengd(ur).",
+ "off.m.voice": "raddlíkanið CosyVoice 3",
+ "off.m.asr": "talgreining fyrir gæðaeftirlit",
+ "off.m.stress": "rússneskt áherslulíkan (aðeins rússneskar bækur)"
 }

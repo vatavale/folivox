@@ -758,5 +758,11 @@
  "mk.fish.made": "Sauti mpya: {d}",
  "mk.fish.design": "Elezea sauti mpya…",
  "mk.fish.ask": "Elezea sauti kwa maneno machache (umri, jinsia, sauti, mtindo):",
- "av.find.busy": "Inatafuta kipande safi cha hotuba… video ndefu inaweza kuchukua dakika kadhaa"
+ "av.find.busy": "Inatafuta kipande safi cha hotuba… video ndefu inaweza kuchukua dakika kadhaa",
+ "foot.offline": "Hali ya nje ya mtandao",
+ "foot.offline_tip": "Ubadilishaji hautumii intaneti kamwe: miundo lazima iwe tayari kwenye kompyuta hii. Injini za mtandaoni zinakataliwa.",
+ "foot.offline_missing": "Bado haijapakuliwa: {models}. Endesha folivox setup --offline mara moja ukiwa mtandaoni.",
+ "off.m.voice": "muundo wa sauti CosyVoice 3",
+ "off.m.asr": "utambuzi wa usemi kwa ukaguzi wa ubora",
+ "off.m.stress": "muundo wa mkazo wa Kirusi (vitabu vya Kirusi tu)"
 }

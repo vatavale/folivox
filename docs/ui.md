@@ -76,6 +76,15 @@ for CosyVoice 3 (the engine picks its GPU). Routes: `GET/PUT /api/runtime`, `GET
 `POST /api/runtime/remove`.
 See [Native runtime](native-runtime.md).
 
+## Offline mode (implemented)
+
+The footer has an *Offline mode* switch. On, renders never use the internet: models must already be on disk, an online
+engine is refused before the render starts, and nothing is downloaded. Under the switch a line names the models that
+are not on disk yet and the command that fetches them (`folivox setup --offline`). The choice is written to
+`config.toml` (`[network] offline`) at once and applies to the next job, also over a `FOLIVOX_OFFLINE` or
+`folivox ui --offline` the studio was started with. Routes: `GET/PUT /api/offline`.
+See [Without internet](cli.md#without-internet).
+
 ## Markup editor (implemented)
 
 *4 · Voice* (after the engine) starts with a choice between *One voice* and *Several voices*; with several voices it shows the **Characters** box: the state of the characters (found, which chapters are processed, who has which voice) and one button that opens the editor

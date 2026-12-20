@@ -758,5 +758,11 @@
  "mk.fish.made": "Nov glas: {d}",
  "mk.fish.design": "Opiši nov glas…",
  "mk.fish.ask": "Opišite glas z nekaj besedami (starost, spol, barva, način govora):",
- "av.find.busy": "Iščem čist odsek govora … dolg video lahko traja nekaj minut"
+ "av.find.busy": "Iščem čist odsek govora … dolg video lahko traja nekaj minut",
+ "foot.offline": "Način brez povezave",
+ "foot.offline_tip": "Pretvorba nikoli ne uporablja interneta: modeli morajo biti že na tem računalniku. Spletni pogoni so zavrnjeni.",
+ "foot.offline_missing": "Še ni preneseno: {models}. Ko ste povezani, enkrat zaženite folivox setup --offline.",
+ "off.m.voice": "glasovni model CosyVoice 3",
+ "off.m.asr": "prepoznavanje govora za preverjanje kakovosti",
+ "off.m.stress": "model ruskega naglasa (samo ruske knjige)"
 }

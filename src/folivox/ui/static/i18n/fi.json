@@ -758,5 +758,11 @@
  "mk.fish.made": "Uusi ääni: {d}",
  "mk.fish.design": "Kuvaile uusi ääni…",
  "mk.fish.ask": "Kuvaile ääni muutamalla sanalla (ikä, sukupuoli, sointi, tyyli):",
- "av.find.busy": "Etsitään puhdasta puheen pätkää… pitkä video voi kestää muutaman minuutin"
+ "av.find.busy": "Etsitään puhdasta puheen pätkää… pitkä video voi kestää muutaman minuutin",
+ "foot.offline": "Offline-tila",
+ "foot.offline_tip": "Muunnokset eivät koskaan käytä internetiä: mallien on oltava jo tällä tietokoneella. Verkkomoottoreita ei sallita.",
+ "foot.offline_missing": "Ei vielä ladattu: {models}. Suorita folivox setup --offline kerran, kun olet verkossa.",
+ "off.m.voice": "CosyVoice 3 -äänimalli",
+ "off.m.asr": "puheentunnistus laaduntarkistukseen",
+ "off.m.stress": "venäjän painomalli (vain venäjänkieliset kirjat)"
 }

@@ -78,7 +78,8 @@ model, and the phoneme model if `[qa] phonemes` is on. `folivox doctor` shows wh
 Offline mode makes sure Folivox never tries to connect: nothing is downloaded, the Hugging Face libraries are set to
 offline (`HF_HUB_OFFLINE`), and a render checks before it starts that everything it needs is on disk. A missing model
 or an online engine is reported at once, with the command to fix it, instead of failing partway through the book.
-Turn it on in one of three ways (the first one found wins):
+In the studio it is the *Offline mode* switch at the bottom of the page. From the command line, turn it on in one of
+three ways (the first one found wins):
 
 ```bash
 folivox render book.fb2 --offline      # this render (folivox ui --offline: every render of the studio)

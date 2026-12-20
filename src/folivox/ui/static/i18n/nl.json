@@ -758,5 +758,11 @@
  "mk.fish.made": "Nieuwe stem: {d}",
  "mk.fish.design": "Een nieuwe stem beschrijven…",
  "mk.fish.ask": "Beschrijf de stem in enkele woorden (leeftijd, geslacht, timbre, manier van spreken):",
- "av.find.busy": "Een schoon stuk spraak zoeken… een lange video kan enkele minuten duren"
+ "av.find.busy": "Een schoon stuk spraak zoeken… een lange video kan enkele minuten duren",
+ "foot.offline": "Offlinemodus",
+ "foot.offline_tip": "Renders gebruiken nooit internet: de modellen moeten al op deze computer staan. Online engines worden geweigerd.",
+ "foot.offline_missing": "Nog niet gedownload: {models}. Voer eenmaal folivox setup --offline uit terwijl je online bent.",
+ "off.m.voice": "stemmodel CosyVoice 3",
+ "off.m.asr": "spraakherkenning voor de kwaliteitscontrole",
+ "off.m.stress": "Russisch klemtoonmodel (alleen Russische boeken)"
 }

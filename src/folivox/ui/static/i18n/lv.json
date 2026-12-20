@@ -758,5 +758,11 @@
  "mk.fish.made": "Jauna balss: {d}",
  "mk.fish.design": "Aprakstīt jaunu balsi…",
  "mk.fish.ask": "Aprakstiet balsi dažos vārdos (vecums, dzimums, tembrs, maniere):",
- "av.find.busy": "Meklēju tīru runas fragmentu… garš video var aizņemt dažas minūtes"
+ "av.find.busy": "Meklēju tīru runas fragmentu… garš video var aizņemt dažas minūtes",
+ "foot.offline": "Bezsaistes režīms",
+ "foot.offline_tip": "Atveidošana nekad neizmanto internetu: modeļiem jau jābūt šajā datorā. Tiešsaistes dzinēji tiek noraidīti.",
+ "foot.offline_missing": "Vēl nav lejupielādēts: {models}. Kamēr esat tiešsaistē, vienreiz palaidiet folivox setup --offline.",
+ "off.m.voice": "balss modelis CosyVoice 3",
+ "off.m.asr": "runas atpazīšana kvalitātes pārbaudei",
+ "off.m.stress": "krievu valodas uzsvaru modelis (tikai krievu grāmatām)"
 }

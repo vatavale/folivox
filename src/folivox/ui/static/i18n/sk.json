@@ -758,5 +758,11 @@
  "mk.fish.made": "Nový hlas: {d}",
  "mk.fish.design": "Opísať nový hlas…",
  "mk.fish.ask": "Opíšte hlas niekoľkými slovami (vek, pohlavie, farba, spôsob reči):",
- "av.find.busy": "Hľadám čistý úsek reči… dlhé video môže trvať niekoľko minút"
+ "av.find.busy": "Hľadám čistý úsek reči… dlhé video môže trvať niekoľko minút",
+ "foot.offline": "Režim offline",
+ "foot.offline_tip": "Prevod nikdy nepoužíva internet: modely už musia byť v tomto počítači. Online enginy sú odmietnuté.",
+ "foot.offline_missing": "Zatiaľ nestiahnuté: {models}. Kým ste online, raz spustite folivox setup --offline.",
+ "off.m.voice": "hlasový model CosyVoice 3",
+ "off.m.asr": "rozpoznávanie reči na kontrolu kvality",
+ "off.m.stress": "model ruského prízvuku (len ruské knihy)"
 }

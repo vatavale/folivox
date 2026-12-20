@@ -758,5 +758,11 @@
  "mk.fish.made": "Ny röst: {d}",
  "mk.fish.design": "Beskriv en ny röst …",
  "mk.fish.ask": "Beskriv rösten med några ord (ålder, kön, klang, sätt att tala):",
- "av.find.busy": "Letar efter ett rent talavsnitt … en lång video kan ta några minuter"
+ "av.find.busy": "Letar efter ett rent talavsnitt … en lång video kan ta några minuter",
+ "foot.offline": "Offlineläge",
+ "foot.offline_tip": "Renderingar använder aldrig internet: modellerna måste redan finnas på den här datorn. Onlinemotorer nekas.",
+ "foot.offline_missing": "Inte nedladdat än: {models}. Kör folivox setup --offline en gång medan du är online.",
+ "off.m.voice": "röstmodellen CosyVoice 3",
+ "off.m.asr": "taligenkänning för kvalitetskontrollen",
+ "off.m.stress": "rysk betoningsmodell (bara ryska böcker)"
 }

@@ -758,5 +758,11 @@
  "mk.fish.made": "Giọng mới: {d}",
  "mk.fish.design": "Mô tả một giọng mới…",
  "mk.fish.ask": "Mô tả giọng bằng vài từ (tuổi, giới tính, âm sắc, phong cách):",
- "av.find.busy": "Đang tìm đoạn giọng nói sạch… video dài có thể mất vài phút"
+ "av.find.busy": "Đang tìm đoạn giọng nói sạch… video dài có thể mất vài phút",
+ "foot.offline": "Chế độ ngoại tuyến",
+ "foot.offline_tip": "Quá trình chuyển đổi không bao giờ dùng internet: các mô hình phải có sẵn trên máy này. Các công cụ trực tuyến bị từ chối.",
+ "foot.offline_missing": "Chưa tải về: {models}. Hãy chạy folivox setup --offline một lần khi còn kết nối mạng.",
+ "off.m.voice": "mô hình giọng CosyVoice 3",
+ "off.m.asr": "nhận dạng giọng nói để kiểm tra chất lượng",
+ "off.m.stress": "mô hình trọng âm tiếng Nga (chỉ sách tiếng Nga)"
 }

@@ -758,5 +758,11 @@
  "mk.fish.made": "Voz nueva: {d}",
  "mk.fish.design": "Describir una voz nueva…",
  "mk.fish.ask": "Describe la voz en pocas palabras (edad, sexo, timbre, estilo):",
- "av.find.busy": "Buscando un fragmento de voz limpio… un vídeo largo puede tardar unos minutos"
+ "av.find.busy": "Buscando un fragmento de voz limpio… un vídeo largo puede tardar unos minutos",
+ "foot.offline": "Modo sin conexión",
+ "foot.offline_tip": "Las conversiones nunca usan internet: los modelos ya deben estar en este equipo. Los motores en línea se rechazan.",
+ "foot.offline_missing": "Aún sin descargar: {models}. Ejecuta folivox setup --offline una vez mientras tengas conexión.",
+ "off.m.voice": "modelo de voz CosyVoice 3",
+ "off.m.asr": "reconocimiento de voz para el control de calidad",
+ "off.m.stress": "modelo de acentuación rusa (solo libros en ruso)"
 }

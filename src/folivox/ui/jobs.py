@@ -451,6 +451,9 @@ def _child(target: str, book, opts: RenderOptions, conn, cancel, log: str, answe
     sys.stderr = open(2, "w", encoding="utf-8", errors="replace", buffering=1, closefd=False)  # noqa: SIM115
     import importlib
 
+    from folivox import offline
+
+    offline.apply()  # the studio's offline mode, inherited through the environment: tell the hub libraries here too
     if answers is not None:
         from folivox.tts import native
 

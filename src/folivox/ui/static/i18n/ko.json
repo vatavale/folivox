@@ -758,5 +758,11 @@
  "mk.fish.made": "새 목소리: {d}",
  "mk.fish.design": "새 목소리 설명하기…",
  "mk.fish.ask": "목소리를 몇 마디로 설명하세요 (나이, 성별, 음색, 말투):",
- "av.find.busy": "깨끗한 음성 구간을 찾는 중… 긴 동영상은 몇 분 걸릴 수 있습니다"
+ "av.find.busy": "깨끗한 음성 구간을 찾는 중… 긴 동영상은 몇 분 걸릴 수 있습니다",
+ "foot.offline": "오프라인 모드",
+ "foot.offline_tip": "변환할 때 인터넷을 전혀 사용하지 않습니다. 모델이 이미 이 컴퓨터에 있어야 합니다. 온라인 엔진은 사용할 수 없습니다.",
+ "foot.offline_missing": "아직 다운로드되지 않음: {models}. 온라인일 때 folivox setup --offline 를 한 번 실행하세요.",
+ "off.m.voice": "CosyVoice 3 음성 모델",
+ "off.m.asr": "품질 검사용 음성 인식",
+ "off.m.stress": "러시아어 강세 모델(러시아어 책 전용)"
 }

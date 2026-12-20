@@ -758,5 +758,11 @@
  "mk.fish.made": "Suara baharu: {d}",
  "mk.fish.design": "Huraikan suara baharu…",
  "mk.fish.ask": "Huraikan suara dalam beberapa perkataan (umur, jantina, nada, gaya):",
- "av.find.busy": "Mencari petikan pertuturan yang bersih… video yang panjang mungkin mengambil masa beberapa minit"
+ "av.find.busy": "Mencari petikan pertuturan yang bersih… video yang panjang mungkin mengambil masa beberapa minit",
+ "foot.offline": "Mod luar talian",
+ "foot.offline_tip": "Penukaran tidak pernah menggunakan internet: model mesti sudah ada pada komputer ini. Enjin dalam talian ditolak.",
+ "foot.offline_missing": "Belum dimuat turun: {models}. Jalankan folivox setup --offline sekali semasa dalam talian.",
+ "off.m.voice": "model suara CosyVoice 3",
+ "off.m.asr": "pengecaman pertuturan untuk semakan kualiti",
+ "off.m.stress": "model tekanan bahasa Rusia (buku bahasa Rusia sahaja)"
 }

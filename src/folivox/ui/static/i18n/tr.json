@@ -758,5 +758,11 @@
  "mk.fish.made": "Yeni ses: {d}",
  "mk.fish.design": "Yeni bir ses tanımla…",
  "mk.fish.ask": "Sesi birkaç kelimeyle anlatın (yaş, cinsiyet, tını, tarz):",
- "av.find.busy": "Temiz bir konuşma bölümü aranıyor… uzun bir video birkaç dakika sürebilir"
+ "av.find.busy": "Temiz bir konuşma bölümü aranıyor… uzun bir video birkaç dakika sürebilir",
+ "foot.offline": "Çevrimdışı mod",
+ "foot.offline_tip": "Dönüştürme hiçbir zaman interneti kullanmaz: modeller zaten bu bilgisayarda olmalıdır. Çevrimiçi motorlar reddedilir.",
+ "foot.offline_missing": "Henüz indirilmedi: {models}. Çevrimiçiyken bir kez folivox setup --offline komutunu çalıştırın.",
+ "off.m.voice": "CosyVoice 3 ses modeli",
+ "off.m.asr": "kalite kontrolü için konuşma tanıma",
+ "off.m.stress": "Rusça vurgu modeli (yalnızca Rusça kitaplar)"
 }

@@ -758,5 +758,11 @@
  "mk.fish.made": "New voice: {d}",
  "mk.fish.design": "Describe a new voice…",
  "mk.fish.ask": "Describe the voice in a few words (age, sex, timbre, manner):",
- "av.find.busy": "Looking for a clean stretch of speech… a long video can take a few minutes"
+ "av.find.busy": "Looking for a clean stretch of speech… a long video can take a few minutes",
+ "foot.offline": "Offline mode",
+ "foot.offline_tip": "Renders never use the internet: models must already be on this computer. Online engines are refused.",
+ "foot.offline_missing": "Not downloaded yet: {models}. Run folivox setup --offline once while online.",
+ "off.m.voice": "CosyVoice 3 voice model",
+ "off.m.asr": "speech recognition for the quality check",
+ "off.m.stress": "Russian stress model (Russian books only)"
 }

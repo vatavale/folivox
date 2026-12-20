@@ -61,6 +61,25 @@ def apply(force: bool = False) -> bool:
     return True
 
 
+def set_mode(on: bool) -> None:
+    """Turn offline mode on or off from the studio: saved as ``[network] offline`` in config.toml and set for this
+    process, so the renders it starts from now on follow it (``FOLIVOX_OFFLINE`` here overrides any value the studio
+    was started with)."""
+    from folivox import config
+
+    config.save_value("network", "offline", bool(on))
+    os.environ[ENV] = "1" if on else "0"
+    if apply():
+        return
+    for name in ("HF_HUB_OFFLINE", "TRANSFORMERS_OFFLINE", "HF_DATASETS_OFFLINE"):
+        os.environ.pop(name, None)
+    import sys
+
+    constants = sys.modules.get("huggingface_hub.constants")
+    if constants is not None:
+        constants.HF_HUB_OFFLINE = False
+
+
 def _complete(path: str | os.PathLike, required: Iterable[str]) -> bool:
     folder = Path(path)
     return folder.is_dir() and all(any(folder.glob(pattern)) for pattern in required)

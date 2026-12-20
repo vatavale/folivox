@@ -1457,6 +1457,22 @@ def create_app(token: str | None = None, port: int | None = None, data_dir: Path
         config.load.cache_clear()
         return await get_settings(request)
 
+    async def get_offline(request: Request):
+        """Offline mode and which models a local render needs are on disk (no network request)."""
+        from folivox import offline
+
+        items = await asyncio.to_thread(offline.status)
+        return JSONResponse({"on": offline.enabled(),
+                             "models": [{"key": i.key, "ready": i.ready} for i in items]})
+
+    async def put_offline(request: Request):
+        from folivox import offline
+
+        body = await request.json()
+        if not isinstance(body.get("on"), bool):
+            raise ApiError("Expected {\"on\": true | false}")
+        offline.set_mode(body["on"])
+        return await get_offline(request)
 
     # ---- cloud voice generation -------------------------------------------------------------------
     GEN_TAKE = re.compile(r"^take_t\d+_\d+\.wav$")
@@ -1972,6 +1988,8 @@ def create_app(token: str | None = None, port: int | None = None, data_dir: Path
         Route("/api/support-bundle", support_bundle),
         Route("/api/settings", get_settings),
         Route("/api/settings", put_settings, methods=["PUT"]),
+        Route("/api/offline", get_offline),
+        Route("/api/offline", put_offline, methods=["PUT"]),
         Route("/api/gen/providers", gen_providers),
         Route("/api/tts/engines", tts_engines),
         Route("/api/tts/{provider}/sample/{voice}", tts_sample),

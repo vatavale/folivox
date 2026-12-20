@@ -758,5 +758,11 @@
  "mk.fish.made": "Voce nouă: {d}",
  "mk.fish.design": "Descrie o voce nouă…",
  "mk.fish.ask": "Descrie vocea în câteva cuvinte (vârstă, sex, timbru, manieră):",
- "av.find.busy": "Caut un fragment curat de vorbire… un videoclip lung poate dura câteva minute"
+ "av.find.busy": "Caut un fragment curat de vorbire… un videoclip lung poate dura câteva minute",
+ "foot.offline": "Mod offline",
+ "foot.offline_tip": "Conversiile nu folosesc niciodată internetul: modelele trebuie să fie deja pe acest computer. Motoarele online sunt refuzate.",
+ "foot.offline_missing": "Încă nedescărcat: {models}. Rulați o dată folivox setup --offline cât sunteți online.",
+ "off.m.voice": "modelul de voce CosyVoice 3",
+ "off.m.asr": "recunoașterea vorbirii pentru controlul calității",
+ "off.m.stress": "modelul de accentuare rusă (doar cărți în rusă)"
 }

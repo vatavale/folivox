@@ -758,5 +758,11 @@
  "mk.fish.made": "Új hang: {d}",
  "mk.fish.design": "Új hang leírása…",
  "mk.fish.ask": "Írd le a hangot néhány szóval (kor, nem, hangszín, stílus):",
- "av.find.busy": "Tiszta beszédrészletet keresek… egy hosszú videó néhány percig is eltarthat"
+ "av.find.busy": "Tiszta beszédrészletet keresek… egy hosszú videó néhány percig is eltarthat",
+ "foot.offline": "Offline mód",
+ "foot.offline_tip": "A felolvasás soha nem használja az internetet: a modelleknek már ezen a gépen kell lenniük. Az online motorok nem használhatók.",
+ "foot.offline_missing": "Még nincs letöltve: {models}. Amíg van internet, futtassa egyszer: folivox setup --offline.",
+ "off.m.voice": "CosyVoice 3 hangmodell",
+ "off.m.asr": "beszédfelismerés a minőségellenőrzéshez",
+ "off.m.stress": "orosz hangsúlymodell (csak orosz könyvekhez)"
 }

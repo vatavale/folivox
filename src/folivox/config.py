@@ -129,22 +129,28 @@ def qa_phonemes(cli_value: str | None = None) -> str:
     return value
 
 
-def save_runtime(value: str) -> None:
-    """Write ``[runtime] inference`` to config.toml (a ``.bak`` copy is kept: comments are lost on rewrite)."""
+def save_value(table: str, key: str, value) -> None:
+    """Write ``[table] key = value`` to config.toml (a ``.bak`` copy is kept: comments are lost on rewrite)."""
     import shutil
 
     import tomli_w
 
-    if value not in RUNTIMES:
-        raise ValueError(f"Unknown inference runtime {value!r}; choose one of {', '.join(RUNTIMES)}")
     path = config_path()
     data = dict(load())
-    old = data.get("runtime")
-    data["runtime"] = {**(old if isinstance(old, dict) else {}), "inference": value}
+    old = data.get(table)
+    data[table] = {**(old if isinstance(old, dict) else {}), key: value}
     path.parent.mkdir(parents=True, exist_ok=True)
     if path.exists():
         shutil.copy2(path, path.with_suffix(path.suffix + ".bak"))
     path.write_text(tomli_w.dumps(data), encoding="utf-8")
+    load.cache_clear()
+
+
+def save_runtime(value: str) -> None:
+    """Write ``[runtime] inference`` to config.toml."""
+    if value not in RUNTIMES:
+        raise ValueError(f"Unknown inference runtime {value!r}; choose one of {', '.join(RUNTIMES)}")
+    save_value("runtime", "inference", value)
     load.cache_clear()
 
 

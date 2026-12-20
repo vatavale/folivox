@@ -758,5 +758,11 @@
  "mk.fish.made": "Ny stemme: {d}",
  "mk.fish.design": "Beskriv en ny stemme …",
  "mk.fish.ask": "Beskriv stemmen med noen få ord (alder, kjønn, klang, væremåte):",
- "av.find.busy": "Leter etter en ren taledel … en lang video kan ta noen minutter"
+ "av.find.busy": "Leter etter en ren taledel … en lang video kan ta noen minutter",
+ "foot.offline": "Frakoblet modus",
+ "foot.offline_tip": "Gjengivelser bruker aldri internett: modellene må allerede ligge på denne datamaskinen. Nettbaserte motorer avvises.",
+ "foot.offline_missing": "Ikke lastet ned ennå: {models}. Kjør folivox setup --offline én gang mens du er tilkoblet.",
+ "off.m.voice": "stemmemodellen CosyVoice 3",
+ "off.m.asr": "talegjenkjenning for kvalitetskontrollen",
+ "off.m.stress": "russisk trykkmodell (bare russiske bøker)"
 }

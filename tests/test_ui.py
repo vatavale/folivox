@@ -144,6 +144,30 @@ def test_settings_roundtrip(client, tmp_path):
     assert client.put("/api/settings", json={"providers": {"llm": "nope"}}).status_code == 400
 
 
+def test_offline_switch_is_saved_and_followed_by_the_next_renders(client, tmp_path, monkeypatch):
+    """The footer's offline switch: saved in config.toml, and set in the studio's environment, which the render
+    processes inherit (also over a FOLIVOX_OFFLINE the studio was started with)."""
+    import os
+    import sys
+
+    from folivox import config, offline
+
+    for name in (offline.ENV, "HF_HUB_OFFLINE", "TRANSFORMERS_OFFLINE", "HF_DATASETS_OFFLINE"):
+        monkeypatch.setenv(name, "")  # monkeypatch restores whatever the switch writes
+        monkeypatch.delenv(name)
+    if "huggingface_hub.constants" in sys.modules:
+        monkeypatch.setattr(sys.modules["huggingface_hub.constants"], "HF_HUB_OFFLINE", False)
+    s = client.get("/api/offline").json()
+    assert s["on"] is False and {m["key"] for m in s["models"]} == {"voice", "asr", "stress"}
+    s = client.put("/api/offline", json={"on": True}).json()
+    assert s["on"] is True and os.environ["HF_HUB_OFFLINE"] == "1"
+    assert "offline = true" in (tmp_path / "config.toml").read_text()
+    monkeypatch.setenv(offline.ENV, "1")  # started with --offline: the switch still turns it off
+    s = client.put("/api/offline", json={"on": False}).json()
+    assert s["on"] is False and "HF_HUB_OFFLINE" not in os.environ and config.section("network")["offline"] is False
+    assert client.put("/api/offline", json={"on": "yes"}).status_code == 400
+
+
 def test_session_survives_reload_and_restart(client, tmp_path):
     assert client.get("/api/session").json() is None
     b = upload(client)

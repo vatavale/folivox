@@ -758,5 +758,11 @@
  "mk.fish.made": "Naujas balsas: {d}",
  "mk.fish.design": "Aprašyti naują balsą…",
  "mk.fish.ask": "Aprašykite balsą keliais žodžiais (amžius, lytis, tembras, maniera):",
- "av.find.busy": "Ieškoma švaraus kalbos fragmento… ilgas vaizdo įrašas gali užtrukti kelias minutes"
+ "av.find.busy": "Ieškoma švaraus kalbos fragmento… ilgas vaizdo įrašas gali užtrukti kelias minutes",
+ "foot.offline": "Neprisijungus režimas",
+ "foot.offline_tip": "Įgarsinimas niekada nenaudoja interneto: modeliai jau turi būti šiame kompiuteryje. Internetiniai varikliai atmetami.",
+ "foot.offline_missing": "Dar neatsisiųsta: {models}. Kol esate prisijungę, vieną kartą paleiskite folivox setup --offline.",
+ "off.m.voice": "balso modelis CosyVoice 3",
+ "off.m.asr": "kalbos atpažinimas kokybės patikrai",
+ "off.m.stress": "rusų kalbos kirčiavimo modelis (tik rusiškoms knygoms)"
 }

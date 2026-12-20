@@ -758,5 +758,11 @@
  "mk.fish.made": "Zë i ri: {d}",
  "mk.fish.design": "Përshkruaj një zë të ri…",
  "mk.fish.ask": "Përshkruani zërin me pak fjalë (mosha, gjinia, timbri, mënyra):",
- "av.find.busy": "Po kërkoj një pjesë të pastër të të folurit… një video e gjatë mund të zgjasë disa minuta"
+ "av.find.busy": "Po kërkoj një pjesë të pastër të të folurit… një video e gjatë mund të zgjasë disa minuta",
+ "foot.offline": "Modaliteti jashtë linje",
+ "foot.offline_tip": "Përpunimet nuk përdorin kurrë internetin: modelet duhet të jenë tashmë në këtë kompjuter. Motorët në linjë refuzohen.",
+ "foot.offline_missing": "Ende të pashkarkuara: {models}. Ekzekutoni një herë folivox setup --offline sa jeni në linjë.",
+ "off.m.voice": "modeli i zërit CosyVoice 3",
+ "off.m.asr": "njohja e të folurit për kontrollin e cilësisë",
+ "off.m.stress": "modeli i theksit rus (vetëm libra në rusisht)"
 }

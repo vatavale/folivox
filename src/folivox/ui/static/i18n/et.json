@@ -758,5 +758,11 @@
  "mk.fish.made": "Uus hääl: {d}",
  "mk.fish.design": "Kirjelda uut häält…",
  "mk.fish.ask": "Kirjelda häält mõne sõnaga (vanus, sugu, tämber, stiil):",
- "av.find.busy": "Otsin puhast kõnelõiku… pikk video võib võtta mõne minuti"
+ "av.find.busy": "Otsin puhast kõnelõiku… pikk video võib võtta mõne minuti",
+ "foot.offline": "Võrguühenduseta režiim",
+ "foot.offline_tip": "Teisendused ei kasuta kunagi internetti: mudelid peavad juba selles arvutis olema. Võrgumootoreid ei lubata.",
+ "foot.offline_missing": "Veel alla laadimata: {models}. Käivitage folivox setup --offline üks kord, kui olete võrgus.",
+ "off.m.voice": "häälemudel CosyVoice 3",
+ "off.m.asr": "kõnetuvastus kvaliteedikontrolliks",
+ "off.m.stress": "vene rõhumudel (ainult venekeelsed raamatud)"
 }

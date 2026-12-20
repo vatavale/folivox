@@ -758,5 +758,11 @@
  "mk.fish.made": "Suara baru: {d}",
  "mk.fish.design": "Deskripsikan suara baru…",
  "mk.fish.ask": "Gambarkan suara dengan beberapa kata (usia, jenis kelamin, warna suara, gaya):",
- "av.find.busy": "Mencari potongan ucapan yang bersih… video yang panjang bisa memakan waktu beberapa menit"
+ "av.find.busy": "Mencari potongan ucapan yang bersih… video yang panjang bisa memakan waktu beberapa menit",
+ "foot.offline": "Mode luring",
+ "foot.offline_tip": "Konversi tidak pernah memakai internet: model harus sudah ada di komputer ini. Mesin daring ditolak.",
+ "foot.offline_missing": "Belum diunduh: {models}. Jalankan folivox setup --offline sekali selagi masih daring.",
+ "off.m.voice": "model suara CosyVoice 3",
+ "off.m.asr": "pengenalan ucapan untuk pemeriksaan kualitas",
+ "off.m.stress": "model tekanan bahasa Rusia (hanya buku berbahasa Rusia)"
 }
