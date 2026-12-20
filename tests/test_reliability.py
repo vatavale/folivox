@@ -275,24 +275,39 @@ def test_hardware_profile_and_advice():
     assert any("PyTorch" in t for t in diag.advice({"ram_gb": 32, "device": None}))
 
 
-def test_whisper_model_download_is_retried(monkeypatch):
+def test_whisper_model_download_is_retried(monkeypatch, tmp_path):
+    """The recogniser's model is fetched by folivox (retried, resumed) and handed to faster-whisper as a folder."""
     import sys
     import types
 
+    import huggingface_hub
+
     from folivox.qa.asr import FasterWhisper
 
-    calls = []
+    calls, loaded = [], []
+
+    def snapshot_download(repo, revision=None, local_files_only=False, **kw):
+        if local_files_only:
+            raise FileNotFoundError("not in the cache")
+        calls.append(repo)
+        if len(calls) < 3:
+            raise ConnectionError("reset by peer")
+        for name in ("config.json", "model.bin"):
+            (tmp_path / name).write_bytes(b"x")
+        return str(tmp_path)
 
     class FakeModel:
         def __init__(self, name, device, compute_type):
-            calls.append(name)
-            if len(calls) < 3:
-                raise ConnectionError("reset by peer")
+            loaded.append(name)
 
-    monkeypatch.setitem(sys.modules, "faster_whisper", types.SimpleNamespace(WhisperModel=FakeModel))
+    utils = types.SimpleNamespace(_MODELS={"large-v3-turbo": "org/whisper"})
+    monkeypatch.setitem(sys.modules, "faster_whisper", types.SimpleNamespace(WhisperModel=FakeModel, utils=utils))
+    monkeypatch.setitem(sys.modules, "faster_whisper.utils", utils)
+    monkeypatch.setattr(huggingface_hub, "snapshot_download", snapshot_download)
     monkeypatch.setattr("time.sleep", lambda s: None)
+    monkeypatch.delenv("FOLIVOX_OFFLINE", raising=False)
     FasterWhisper("en", device="cpu")
-    assert len(calls) == 3
+    assert calls == ["org/whisper"] * 3 and loaded == [str(tmp_path)]
 
 
 def test_whisper_loads_int8_float16_on_cuda_unless_float16_is_chosen(monkeypatch):

@@ -35,6 +35,10 @@ download continues where it stopped.
 Options (environment variables): `FOLIVOX_SOURCE` (a folder, a git URL or a package name instead of this checkout),
 `FOLIVOX_SKIP_MODELS=1` (download the models later, on first use).
 
+For a computer that will work without internet, run `folivox setup --offline` once while it is online: it also downloads
+the models a render would otherwise fetch on first use, such as the Russian stress model. See
+[Without internet](cli.md#without-internet).
+
 Nothing is started in the background and nothing starts by itself at login.
 
 ## Start it when you need it

@@ -435,8 +435,16 @@ def render(
                                                help="Write each chapter here (<folder>/<book>/NNN - <title>.m4a, with "
                                                     "book.json) as soon as it is rendered."),
     verbose: bool = typer.Option(False, "--verbose", rich_help_panel=P_OUT, help="Print every fragment."),
+    offline_mode: bool = typer.Option(False, "--offline", rich_help_panel=P_PROVIDERS,
+                                      show_default="FOLIVOX_OFFLINE, or [network] offline",
+                                      help="Never use the internet: models must already be downloaded "
+                                           "(`folivox setup --offline`)."),
 ):
     """Render a book into an audiobook (m4b with chapters and cover)."""
+    if offline_mode:
+        from folivox import offline
+
+        offline.apply(force=True)
     from folivox import config
     from folivox.pipeline import QA_LEVELS, CostCapReached, RenderOptions
     from folivox.pipeline import render as run_render
@@ -1164,8 +1172,15 @@ def ui(port: int = typer.Option(8765, "--port", envvar="FOLIVOX_UI_PORT", help="
                                                               "then start this version there."),
        stop: bool = typer.Option(False, "--stop", help="Stop the studio running on this port and exit."),
        force: bool = typer.Option(False, "--force", help="With --restart/--stop: do it even if a render is running "
-                                                          "(its progress is saved).")):
+                                                          "(its progress is saved)."),
+       offline_mode: bool = typer.Option(False, "--offline", show_default="FOLIVOX_OFFLINE, or [network] offline",
+                                         help="Renders never use the internet: models must already be downloaded "
+                                              "(`folivox setup --offline`); online engines are refused.")):
     """Start the local web interface."""
+    if offline_mode:
+        from folivox import offline
+
+        offline.apply(force=True)  # the render children inherit the environment
     try:
         import starlette  # noqa: F401
         import uvicorn  # noqa: F401
@@ -1209,7 +1224,10 @@ Update: [cyan]folivox update[/] (models and voices are kept)    Remove: [cyan]fo
 def setup(skip_models: bool = typer.Option(False, "--skip-models", help="Only check the machine; download models "
                                            "later, on first use."),
           skip_asr: bool = typer.Option(False, "--skip-asr", help="Do not download the speech-recognition model "
-                                        "(the quality check is then off until it is available).")):
+                                        "(the quality check is then off until it is available)."),
+          for_offline: bool = typer.Option(False, "--offline", help="Also download what a render would otherwise "
+                                           "fetch on first use (the Russian stress model; the phoneme model when "
+                                           "that check is on), so Folivox then works with no internet at all.")):
     """Safe to run again: whatever is already downloaded is kept."""
     from folivox import diag
 
@@ -1236,6 +1254,8 @@ def setup(skip_models: bool = typer.Option(False, "--skip-models", help="Only ch
                 console.print("Speech recognition model (quality check, about 1.6 GB)…")
                 ASR_PROVIDERS.create("auto", language="en")
                 console.print("[green]✓[/] Speech recognition model ready")
+            if for_offline:
+                _setup_offline_extras()
         except ImportError as e:
             console.print(f"[red]Missing component:[/] {e}. Reinstall with the installer script, or "
                           "pip install \"folivox[all]\".")
@@ -1247,8 +1267,51 @@ def setup(skip_models: bool = typer.Option(False, "--skip-models", help="Only ch
             raise typer.Exit(1) from None
         events.close()
         _offer_native()
+        _offline_report(for_offline)
     console.rule()
     console.print(GUIDE)
+
+
+def _setup_offline_extras() -> None:
+    """``setup --offline``: the models a render otherwise downloads on first use."""
+    from importlib.util import find_spec
+
+    from folivox.text import stress
+
+    if find_spec("ruaccent") is not None:
+        console.print("Russian stress and ё model (Russian books, about 0.7 GB)…")
+        stress.prepare()
+        console.print("[green]✓[/] Russian stress model ready")
+    from folivox import config
+
+    if config.qa_phonemes() != "off":  # the phoneme check is opt-in: its model only when it is turned on
+        from folivox import offline
+        from folivox.qa import phonemes
+
+        console.print("Phoneme model (optional English pronunciation check, about 1.3 GB)…")
+        offline.repo_path(phonemes.MODEL, "phoneme model", revision=phonemes.REVISION, required=phonemes.REQUIRED)
+        console.print("[green]✓[/] Phoneme model ready")
+
+
+def _offline_report(for_offline: bool) -> None:
+    """After the downloads: whether Folivox can now render with no internet, and how to make sure it never tries."""
+    from folivox import offline
+
+    try:
+        from folivox import config
+
+        items = offline.status(phonemes=for_offline and config.qa_phonemes() != "off")
+    except Exception:  # noqa: BLE001 — a report must not fail the setup
+        return
+    missing = [i.label for i in items if not i.ready]
+    if missing:
+        console.print(f"[dim]Not on disk yet (downloaded on first use): {', '.join(missing)}. For a machine "
+                      "without internet run [cyan]folivox setup --offline[/] while it is still online.[/]")
+    elif for_offline:
+        console.print("[green]✓[/] Everything a local render needs is on disk: Folivox works without internet. "
+                      "To make sure it never tries to connect, add [cyan]--offline[/] to render / ui, set "
+                      "[cyan]FOLIVOX_OFFLINE=1[/], or put [cyan]offline = true[/] under [cyan][network][/] in "
+                      "config.toml.")
 
 
 def _offer_native() -> None:
@@ -1537,6 +1600,12 @@ def main():
     from folivox.tts import native_setup
 
     native_setup.forbid_core_files()  # first, before any thread: the audio.cpp servers and render children inherit it
+    from folivox import offline
+
+    try:
+        offline.apply()  # FOLIVOX_OFFLINE or [network] offline: before anything imports huggingface_hub
+    except Exception:  # noqa: BLE001 — a broken config.toml is reported by the command that reads it
+        pass
     # `folivox book.fb2 ...` is shorthand for `folivox render book.fb2 ...`
     args = sys.argv[1:]
     if args and args[0] not in COMMANDS and not args[0].startswith("-"):

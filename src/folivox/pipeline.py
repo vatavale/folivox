@@ -793,6 +793,9 @@ def preflight(opts: RenderOptions, events: Events) -> None:
     from folivox.audio.assemble import ffmpeg
 
     ffmpeg()  # raises FFmpegMissing with install instructions
+    from folivox import offline
+
+    offline.check_render(opts)  # offline mode: every model on disk, no online engine (raises OfflineMissing)
     for folder in (opts.output.parent, opts.resolved_work_dir()):
         folder = Path(folder).expanduser()
         try:

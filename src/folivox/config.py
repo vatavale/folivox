@@ -17,6 +17,9 @@ Example::
     [qa]
     phonemes = "cuda"                # optional: listen to listed words by their phonemes (English): off | cpu | cuda
 
+    [network]
+    offline = true                   # optional: never use the internet (models from folivox setup --offline)
+
     [llm.ollama]
     model = "gemma4:31b-it-qat"
 

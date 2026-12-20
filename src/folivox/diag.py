@@ -374,9 +374,20 @@ def report(work_dir: Path | None = None) -> dict:
     except Exception as e:  # noqa: BLE001 — a broken config.toml must not hide the rest of the report
         data["model_dir"] = {"path": f"check failed ({type(e).__name__}: {e})", "complete": False}
     data["native_runtime"] = native_summary()
+    data["offline"] = offline_summary()
     if work_dir is not None:
         data["journal"] = journal_summary(work_dir)
     return json.loads(redact(json.dumps(data, ensure_ascii=False, default=str)))
+
+
+def offline_summary() -> dict:
+    """Offline mode and which models a local render needs are on disk (no network request)."""
+    try:
+        from folivox import offline
+
+        return {"mode": offline.enabled(), "models": {i.key: i.ready for i in offline.status()}}
+    except Exception as e:  # noqa: BLE001 — a diagnostic must never fail
+        return {"error": f"{type(e).__name__}: {e}"}
 
 
 def native_summary() -> dict:
@@ -471,6 +482,12 @@ def render_report_text(data: dict) -> str:
         lines.append(f"Native:   runtime {n['requested']}; audio.cpp {n['release']} "
                      f"{'installed' if n['server'] else 'not installed'}"
                      f"{' (' + n['problem'] + ')' if n['problem'] else ''}")
+    o = data.get("offline") or {}
+    if o.get("error"):
+        lines.append(f"Offline:  check failed ({o['error']})")
+    elif o:
+        models = ", ".join(f"{k} {'ready' if ok else 'missing'}" for k, ok in o["models"].items())
+        lines.append(f"Offline:  mode {'on' if o['mode'] else 'off'}; models on disk: {models}")
     lines.append(f"Disk:     {data['disk_free_mb']} MB free")
     lines.append(f"Log:      {data['log_file']}")
     if data.get("journal"):

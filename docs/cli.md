@@ -35,6 +35,7 @@ longer explanations (`voices`, `providers`, `config`, `languages`, `resuming`, `
 | | `--asr` | `auto` | speech recognition for QA: `mlx-whisper`, `faster-whisper`, `openai` |
 | | `--llm` | `rl` | CosyVoice language-model weights: `rl` or `base` |
 | | `--model-dir` | downloaded on first run | folder with CosyVoice 3 weights |
+| | `--offline` | `FOLIVOX_OFFLINE`, or `[network] offline` in config.toml | never use the internet: every model must already be on disk, online engines are refused ([below](#without-internet)) |
 | Performance | `--device` | `auto` | `cpu`, `cuda`, `mps` |
 | | `--threads` | PyTorch default | CPU threads |
 | Output | `--output`, `-o` | `<book>.m4b` | output file (a folder with `--mp3`) |
@@ -58,6 +59,39 @@ warning, not a failure: the m4b is still made. A chapter rendered again replaces
 cannot be written, the old file is removed too, so an old recording never passes for the new one. Previews write nothing.
 When the outbox holds every chapter of the render, the m4b is those chapters' AAC joined as it is, not encoded a second
 time; otherwise it is encoded from the chapters as without an outbox.
+
+## Without internet
+
+A local render needs the internet only to download its models the first time. After that, models are taken straight
+from disk and Folivox makes no network request at all, even on a network that drops or intercepts connections (a
+firewall, a proxy, a router that blocks outgoing traffic).
+
+To prepare a machine that will be offline, run once while it is still online:
+
+```bash
+folivox setup --offline
+```
+
+It downloads the CosyVoice 3 voice model, the speech recognition model for the quality check, the Russian stress and ё
+model, and the phoneme model if `[qa] phonemes` is on. `folivox doctor` shows which of them are on disk.
+
+Offline mode makes sure Folivox never tries to connect: nothing is downloaded, the Hugging Face libraries are set to
+offline (`HF_HUB_OFFLINE`), and a render checks before it starts that everything it needs is on disk. A missing model
+or an online engine is reported at once, with the command to fix it, instead of failing partway through the book.
+Turn it on in one of three ways (the first one found wins):
+
+```bash
+folivox render book.fb2 --offline      # this render (folivox ui --offline: every render of the studio)
+export FOLIVOX_OFFLINE=1               # this terminal (FOLIVOX_OFFLINE=0 turns it off over the config)
+```
+
+```toml
+[network]                              # config.toml: always
+offline = true
+```
+
+Without the quality check (`--no-qa`) the speech recognition model is not needed. For Russian books with `--stress none`
+the stress model is not needed either.
 
 ## Speakers and expression tags
 

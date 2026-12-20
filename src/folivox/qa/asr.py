@@ -20,6 +20,9 @@ from folivox.providers import Registry
 
 MLX_MODEL = "mlx-community/whisper-large-v3-turbo"
 FW_MODEL = "large-v3-turbo"
+# files a cached copy must have to count as downloaded (folivox.offline)
+MLX_REQUIRED = ("config.json", "weights.*")
+FW_REQUIRED = ("config.json", "model.bin")
 # faster-whisper's weights on a CUDA card: int8 weights with float16 compute by default, plain float16 on request. On
 # 78 takes (Drama 3, Fish S2, CosyVoice 3) in two runs both gave the same verdict and the same score on every take, at
 # the same speed, and int8_float16 held 1,451 MiB of the card against 2,411.
@@ -97,20 +100,16 @@ class MLXWhisper(ASR):
         except ImportError as e:
             raise ASRUnavailable("mlx-whisper is not installed: pip install 'folivox[qa]'") from e
         self.model = model or MLX_MODEL
-        from folivox.tts.weights import with_retries
+        if not os.path.isdir(self.model):
+            from folivox import offline
 
-        def fetch():
-            from huggingface_hub import snapshot_download
-
-            return snapshot_download(self.model)  # cached after the first time; later calls go offline-fast
-
-        from folivox.tts.weights import watch_repo
-
-        try:
-            with watch_repo("Speech recognition model", self.model):
-                self.model = with_retries(fetch, f"the speech-recognition model {self.model}")
-        except ImportError:
-            pass
+            # from the cache without asking the hub when it is there (folivox.offline), downloaded the first time
+            try:
+                self.model = offline.repo_path(self.model, "speech recognition model", required=MLX_REQUIRED)
+            except offline.OfflineMissing as e:
+                raise ASRUnavailable(str(e)) from None
+            except ImportError:
+                pass
 
     def transcribe(self, audio, sample_rate, prompt=None, language=None):
         import mlx_whisper
@@ -158,14 +157,20 @@ class FasterWhisper(ASR):
             except ImportError:
                 device = "cpu"
         self.model = model or FW_MODEL
-        # the first call downloads the model (~1.6 GB) from huggingface: retry network failures, resume parts
-        from folivox.tts.weights import watch_repo, with_retries
+        # the model folder: from the cache without asking the hub when it is there (folivox.offline), else downloaded
+        # (~1.6 GB, retried and resumed); WhisperModel then loads a local folder and makes no request of its own
+        repo = _fw_repo(self.model)
+        if repo is not None:
+            from folivox import offline
+
+            try:
+                self.model = offline.repo_path(repo, "speech recognition model", required=FW_REQUIRED)
+            except offline.OfflineMissing as e:
+                raise ASRUnavailable(str(e)) from None
 
         def load(dev: str):
-            with watch_repo("Speech recognition model", _fw_repo(self.model)):
-                compute = self.compute_type if dev == "cuda" else "int8"
-                return with_retries(lambda: WhisperModel(self.model, device=dev, compute_type=compute),
-                                    f"the speech-recognition model {self.model}")
+            compute = self.compute_type if dev == "cuda" else "int8"
+            return WhisperModel(self.model, device=dev, compute_type=compute)
         try:
             self._fw = load(device)
         except Exception:
@@ -276,6 +281,28 @@ def auto(language: str = "ru", device: str | None = None, **kwargs) -> ASR:
         return MLXWhisper(language, **kwargs)
     _warn_rosetta()
     return FasterWhisper(language, device=device, **kwargs)
+
+
+def _installed(module: str) -> bool:
+    if module in sys.modules:
+        return sys.modules[module] is not None
+    from importlib.util import find_spec
+
+    try:
+        return find_spec(module) is not None
+    except (ImportError, ValueError):
+        return False
+
+
+def local_repo() -> tuple[str, tuple[str, ...]]:
+    """The hub repo of the speech recognition model ``auto`` would load here, and the files it must have; raises
+    ASRUnavailable when neither local recogniser is installed. Imports nothing heavy and makes no request."""
+    if sys.platform == "darwin" and platform.machine() == "arm64" and not os.environ.get("FOLIVOX_NO_MLX") \
+            and _installed("mlx_whisper"):
+        return MLX_MODEL, MLX_REQUIRED
+    if not _installed("faster_whisper"):
+        raise ASRUnavailable("speech recognition is not installed: pip install 'folivox[qa]'")
+    return _fw_repo(FW_MODEL) or f"Systran/faster-whisper-{FW_MODEL}", FW_REQUIRED
 
 
 def Transcriber(backend: str = "auto", model: str | None = None, language: str = "ru") -> ASR:  # noqa: N802

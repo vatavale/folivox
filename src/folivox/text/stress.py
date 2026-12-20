@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import re
 from functools import lru_cache
+from pathlib import Path
 
 MODES = ("none", "yo", "all")
 ACUTE = "́"
@@ -18,6 +19,30 @@ ACUTE = "́"
 
 class StressUnavailable(RuntimeError):
     pass
+
+
+OMOGRAPH_MODEL = "turbo3.1"
+
+
+def ready() -> bool:
+    """True when ruaccent and its models are on disk, so loading it makes no network request (it downloads only
+    the folders it lacks). Imports nothing heavy."""
+    from importlib.util import find_spec
+
+    try:
+        spec = find_spec("ruaccent")
+    except (ImportError, ValueError):
+        return False
+    if spec is None or not spec.origin:
+        return False
+    root = Path(spec.origin).parent
+    return all((root / sub).is_dir() for sub in ("dictionary", "koziev", f"nn/nn_omograph/{OMOGRAPH_MODEL}",
+                                                  "nn/nn_accent"))
+
+
+def prepare() -> None:
+    """Download ruaccent's models now (folivox setup) instead of on the first Russian book."""
+    _model()
 
 
 @lru_cache(maxsize=1)
@@ -36,7 +61,7 @@ def _model():
         except ImportError as e:  # pragma: no cover - depends on extras
             raise StressUnavailable("ruaccent не установлен: pip install 'folivox[tts]'") from e
         acc = RUAccent()
-        acc.load(omograph_model_size="turbo3.1", use_dictionary=True, tiny_mode=False)
+        acc.load(omograph_model_size=OMOGRAPH_MODEL, use_dictionary=True, tiny_mode=False)
     return acc
 
 

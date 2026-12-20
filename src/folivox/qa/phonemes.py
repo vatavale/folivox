@@ -31,6 +31,7 @@ import numpy as np
 
 MODEL = "facebook/wav2vec2-xlsr-53-espeak-cv-ft"
 REVISION = "2c733782da5604684829819a5eb744c193fe9398"  # model card: licence apache-2.0 (read 2026-12-01)
+REQUIRED = ("config.json", "vocab.json", "*.bin")  # a cached copy counts as downloaded with these (folivox.offline)
 # On 28 misread and 48 good name takes (tools/perf/qa/qa_phoneme_eval.py) -1.25 flagged 21 misread and 4 good
 THRESHOLD = -1.25
 LANGS = {"en"}  # French and Russian names did not separate right from wrong readings
@@ -184,13 +185,13 @@ class PhonemeChecker:
                 raise Unavailable("torch and transformers are not installed: pip install 'folivox[phonemes]'") from e
             path = self.path
             if path is None:
-                from huggingface_hub import snapshot_download
+                from folivox import offline
 
-                from folivox.tts.weights import watch_repo, with_retries
-
-                with watch_repo("Phoneme model", MODEL):
-                    path = with_retries(lambda: snapshot_download(MODEL, revision=REVISION),
-                                        f"the phoneme model {MODEL}")
+                # from the cache without asking the hub when it is there (folivox.offline), downloaded the first time
+                try:
+                    path = offline.repo_path(MODEL, "phoneme model", revision=REVISION, required=REQUIRED)
+                except offline.OfflineMissing as e:
+                    raise Unavailable(str(e)) from None
             import json
             from pathlib import Path
 
