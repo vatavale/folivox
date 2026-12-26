@@ -121,7 +121,6 @@ class CloudTTS(TTSEngine):
         rpm = rpm if rpm is not None else limits.get("requests_per_minute", DEFAULT_RPM.get(provider))
         self.limiter = RateLimiter(rpm or None)
         self.max_cost = max_cost
-        self.languages = tuple(type(generator).languages)
         self.sample_rate = 24000
         self.device = "cloud"
         self._lock = threading.Lock()
@@ -138,6 +137,10 @@ class CloudTTS(TTSEngine):
     @property
     def model(self) -> str:
         return self.gen.model
+
+    @property
+    def languages(self) -> tuple[str, ...]:
+        return self.gen.spoken_languages
 
     @property
     def max_chars(self) -> int:

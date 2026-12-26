@@ -1544,6 +1544,12 @@ def create_app(token: str | None = None, port: int | None = None, data_dir: Path
         except (ProviderError, ValueError) as e:
             raise ApiError(str(e), 412) from None
 
+    def design_languages(cls):
+        if not hasattr(cls, "design_languages"):
+            return None  # the reading model also speaks the preview
+        model = config.section(f"voicegen.{cls.name}").get("design_model", cls.DESIGN_MODELS[0])
+        return cls.design_languages(model)
+
     async def gen_providers(request: Request):
         from folivox.voicegen.cloud import COMMERCIAL_NOTICE, cloud_providers
 
@@ -1551,7 +1557,8 @@ def create_app(token: str | None = None, port: int | None = None, data_dir: Path
             best = cls.models[0]["id"] if cls.models else ""
             return {m: cls.estimate_for(160, 3, m, best).get("usd") for m in cls.modes}
 
-        out = [{**cls.capabilities(), **key_state(cls), "sample_usd": sample_usd(cls)}
+        out = [{**cls.capabilities(), **key_state(cls), "sample_usd": sample_usd(cls),
+                "design_languages": design_languages(cls)}
                for cls in cloud_providers().values()]
         order = ["gemini", "cartesia", "fish", "elevenlabs", "openai"]  # by value for money
         tags = {"gemini": "cheap and best", "openai": "low quality for non-English"}
@@ -1761,8 +1768,12 @@ def create_app(token: str | None = None, port: int | None = None, data_dir: Path
             lang = languages.get(str(body.get("lang") or "en")).code
         except ValueError as e:
             raise ApiError(str(e)) from None
-        if lang not in cls.languages:
-            raise ApiError(f"{cls.label} does not list {lang!r}; supported: {', '.join(cls.languages)}")
+        model = str(body.get("model") or "auto").strip()
+        if not re.fullmatch(r"[\w.\-]{1,80}", model):
+            raise ApiError("Bad model name")
+        supported = (design_languages(cls) if mode == "design" else None) or cls.languages_for(model)
+        if lang not in supported:
+            raise ApiError(f"{cls.label} does not list {lang!r}; supported: {', '.join(supported)}")
         texts = [" ".join(str(t).split()) for t in (body.get("texts") or [])]
         texts = [t for t in texts if t]
         if not 1 <= len(texts) <= 5:
@@ -1772,9 +1783,6 @@ def create_app(token: str | None = None, port: int | None = None, data_dir: Path
         takes = int(body.get("takes", 3))
         if not 1 <= takes <= 6:
             raise ApiError("takes must be between 1 and 6")
-        model = str(body.get("model") or "auto").strip()
-        if not re.fullmatch(r"[\w.\-]{1,80}", model):
-            raise ApiError("Bad model name")
         description = " ".join(str(body.get("description") or "").split())
         speaker = str(body.get("speaker") or "").strip()
         reference = None
