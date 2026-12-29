@@ -12,7 +12,6 @@ FB2 · EPUB · DOCX · PDF · TXT &nbsp;→&nbsp; `.m4b` / `.mp3` with chapters,
 ![Python 3.10–3.14](https://img.shields.io/badge/python-3.10%E2%80%933.14-blue)
 ![License Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-green)
 ![Platforms](https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-lightgrey)
-![Status early development](https://img.shields.io/badge/status-early%20development-orange)
 
 <img src="docs/img/studio-progress.png" alt="Folivox studio rendering a book: progress, chapter lanes, live fragments" width="820">
 
@@ -345,9 +344,9 @@ Folivox stands on the work of many people who shared it openly. Thank you:
   and [uv](https://github.com/astral-sh/uv).
 - [Project Gutenberg](https://www.gutenberg.org/) for the public-domain text in the screenshots.
 
-## License and status
+## License
 
-Status: early development. Folivox is licensed under **Apache-2.0**. It vendors a trimmed copy of the
+Folivox is licensed under **Apache-2.0**. It vendors a trimmed copy of the
 CosyVoice inference code (Apache-2.0) and parts of Matcha-TTS and Whisper (MIT); see
 [`src/folivox/vendor/README.md`](src/folivox/vendor/README.md) and [NOTICE](NOTICE). The CosyVoice 3 weights are
 Apache-2.0 ([model card](https://huggingface.co/FunAudioLLM/Fun-CosyVoice3-0.5B-2512)) and are downloaded, not
