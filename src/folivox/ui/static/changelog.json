@@ -1,5 +1,23 @@
 [
  {
+  "version": "0.1.0.488",
+  "date": "2026-12-29",
+  "items": [
+   {
+    "type": "new",
+    "text": "OpenAI shuts down its speech models on January 6, 2027, and the OpenAI reading engine and voice generator leave Folivox on that day. If you have started a book with an OpenAI voice, finish it before then: finished fragments are not paid for again. After that day the finished chapters can still be saved to a file, in the studio or by repeating the command with --tts openai. The closest engine by price, style note and languages is Gemini. OpenAI models for marking speakers are not affected."
+   },
+   {
+    "type": "new",
+    "text": "Speech recognition through OpenAI (--asr openai) now uses gpt-transcribe. OpenAI shuts down gpt-4o-transcribe, gpt-4o-mini-transcribe and whisper-1 on February 26, 2027: if config.toml names one of them, the render warns you and says which line to change. Other servers with the same API work as before."
+   },
+   {
+    "type": "fix",
+    "text": "Gemini, ElevenLabs and Cartesia refused books in languages their models can read, for example Slovenian (Gemini, ElevenLabs) or Ukrainian (Cartesia). The language is now checked against the chosen model, and if that model does not read it, the message names the provider's models that do."
+   }
+  ]
+ },
+ {
   "version": "0.1.0.481",
   "date": "2026-12-20",
   "items": [
