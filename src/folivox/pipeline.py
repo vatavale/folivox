@@ -795,7 +795,8 @@ def preflight(opts: RenderOptions, events: Events) -> None:
     ffmpeg()  # raises FFmpegMissing with install instructions
     from folivox import offline
 
-    offline.check_render(opts)  # offline mode: every model on disk, no online engine (raises OfflineMissing)
+    if not engine_gone(opts.tts):  # one that has shut down only writes a file from finished chapters
+        offline.check_render(opts)  # offline mode: every model on disk, no online engine (raises OfflineMissing)
     for folder in (opts.output.parent, opts.resolved_work_dir()):
         folder = Path(folder).expanduser()
         try:
@@ -907,11 +908,11 @@ def book_cover(book: Book, opts: RenderOptions) -> bytes | None:
 
 
 def assemble(journal: Journal, book: Book, opts: RenderOptions, sample_rate: int, events: Events,
-             outbox=None) -> Path:
+             outbox=None, skip: set[int] | frozenset = frozenset()) -> Path:
     built: list[ChapterAudio] = []
     published: set[int] = set()
     for ci, title in journal.chapters():
-        chapter = chapter_audio(journal, ci, title, sample_rate, events)
+        chapter = None if ci in skip else chapter_audio(journal, ci, title, sample_rate, events)
         if chapter is None:
             events.warning(f"Chapter “{title}” is not fully rendered — skipping")
             continue
@@ -1138,6 +1139,75 @@ def _keep_timings(tm: timing.Timings, opts: RenderOptions, state: str, events: E
         pass
 
 
+
+def engine_gone(name: str) -> bool:
+    """An online engine whose service has shut down."""
+    from folivox.tts import ENGINES
+
+    return any(p.name == name and p.gone for p in ENGINES.providers(gone=True))
+
+
+def kept_engine(opts: RenderOptions) -> str:
+    """The engine that read the fragments in this render's work folder, when its service has shut down or is about to
+    (they cannot be made again), else ""."""
+    from folivox.tts import ENGINES
+
+    if not (opts.resolved_work_dir() / "journal.sqlite").is_file():
+        return ""
+    journal = Journal(opts.resolved_work_dir())
+    try:
+        name = str(journal.meta("settings") or "").split("|")[0]
+        ends = any(p.name == name and p.until for p in ENGINES.providers(gone=True))
+        return name if ends and any(journal.is_done(c.key) for c in journal.chunks()) else ""
+    finally:
+        journal.close()
+
+
+def spare_kept_render(opts: RenderOptions) -> str:
+    """What an engine that shuts down has read cannot be read that way again: a render of the book with another engine
+    gets its own output and work folder beside it. Changes ``opts`` and returns a note for the user ("" = no change)."""
+    name = "" if engine_gone(opts.tts) else kept_engine(opts)
+    if not name or name == opts.tts:
+        return ""
+    if opts.work_dir:
+        opts.work_dir = Path(opts.work_dir).with_name(Path(opts.work_dir).name + f" ({opts.tts})")
+    opts.output = _beside(opts.output, f"({opts.tts})")
+    return (f"This book was read with {name}, whose voices cannot be used after {name} shuts them down. That version "
+            f"is kept; the new one is written to {opts.output}")
+
+
+def _beside(path: Path, mark: str) -> Path:
+    return path.with_name(f"{path.stem} {mark}{path.suffix}")
+
+
+def _save_finished(book: Book, opts: RenderOptions, events: Events) -> Path:
+    """A render with an engine that has shut down: the chapters it finished become a file, straight from the journal
+    (nothing is sent, planned or deleted, no key is needed). An incomplete book never replaces the usual output."""
+    from folivox.audio import audio_seconds
+    from folivox.providers import ProviderError
+    from folivox.tts.cloud import generator_class
+
+    note = generator_class(opts.tts).gone_note
+    if opts.preview or kept_engine(opts) != opts.tts:
+        raise ProviderError(note)
+    journal = Journal(opts.resolved_work_dir())
+    try:
+        chapters = [ci for ci, _ in journal.chapters() if journal.chunks(ci)]
+        waiting = {c.chapter for c in journal.pending()}
+        # an unreadable fragment costs its own chapter only, and is not deleted: it cannot be read again
+        waiting |= {ci for ci in chapters if ci not in waiting
+                    and any(audio_seconds(journal.audio_path(c.key)) is None for c in journal.chunks(ci))}
+        if waiting.issuperset(chapters):
+            raise ProviderError(f"{note} No chapter was finished; the fragments already read are kept in "
+                                f"{journal.dir / 'audio'}")
+        if waiting:
+            opts.output = _beside(opts.output, "(finished chapters)")
+        events.warning(f"{note} Writing the {len(chapters) - len(waiting)} of {len(chapters)} chapters it finished.")
+        return assemble(journal, book, opts, _cached_sample_rate(journal) or 24000, events, skip=waiting)
+    finally:
+        journal.close()
+
+
 def _render(book: Book, opts: RenderOptions, events: Events) -> Path:
     from folivox import lang as languages
     from folivox.qa.asr import ASR_PROVIDERS
@@ -1147,6 +1217,8 @@ def _render(book: Book, opts: RenderOptions, events: Events) -> Path:
     opts.lang = languages.get(opts.lang or book.lang or "ru").code
     with timing.stage("setup"):
         preflight(opts, events)
+        if engine_gone(opts.tts):
+            return _save_finished(book, opts, events)
         journal = Journal(opts.resolved_work_dir())
     voice, owned, engine = None, False, None
     try:

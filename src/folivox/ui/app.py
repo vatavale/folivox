@@ -1024,6 +1024,19 @@ def create_app(token: str | None = None, port: int | None = None, data_dir: Path
     def regs_tts_names() -> list[str]:
         return _registries()["tts"].names()
 
+    def gone_services(kind: str) -> list[dict]:
+        """Online services that have shut down: the page says so to a user who had one selected."""
+        from folivox.voicegen.cloud import cloud_providers
+
+        names = {p.name for p in _registries()[kind].providers(gone=True) if p.gone}
+        return [{"name": n, "label": c.label} for n, c in cloud_providers(gone=True).items() if n in names]
+
+    def check_open(kind: str, name: str) -> None:
+        from folivox.voicegen.cloud import cloud_providers
+
+        if any(s["name"] == name for s in gone_services(kind)):
+            raise ApiError(cloud_providers(gone=True)[name].gone_note, 410)
+
     def cloud_options(body: dict, o: dict, tts: str, voice) -> dict:
         """Options of a paid cloud engine; refuses to start without the user's explicit agreement."""
         from folivox.tts.cloud import generator_class, voice_modes_of
@@ -1111,12 +1124,15 @@ def create_app(token: str | None = None, port: int | None = None, data_dir: Path
         o = body.get("options") or {}
         book = book_entry["book"]
         voice_id = body.get("voice") or ""
-        from folivox.pipeline import is_cloud
+        from folivox.pipeline import engine_gone, is_cloud, spare_kept_render
         from folivox.tts import builds as fish_builds
 
         explicit_tts = config.provider("tts", o.get("tts") or None)
         tts = explicit_tts or fish_builds.default_engine()
-        cloud = tts in regs_tts_names() and is_cloud(tts)
+        gone = engine_gone(tts)  # a render then only writes the chapters it finished to a file: no key, nothing sent
+        if gone and kind == "preview":
+            check_open("tts", tts)
+        cloud = gone or tts in regs_tts_names() and is_cloud(tts)
         v = catalog.find(voice_id) if voice_id else catalog.default_for(book.lang)
         if not explicit_tts and fish_builds.is_fish_engine(tts) and v is not None:
             from folivox.tts import fish_check
@@ -1131,11 +1147,11 @@ def create_app(token: str | None = None, port: int | None = None, data_dir: Path
         regs = _registries()
         asr = config.provider("asr", o.get("asr") or None) or "auto"
         for kind_name, name in (("tts", tts), ("asr", asr)):
-            if name not in regs[kind_name].names():
+            if name not in regs[kind_name].names() and not (gone and kind_name == "tts"):
                 raise ApiError(f"Unknown {kind_name} provider {name!r}")
         chapters = body.get("chapters") or []
         spec = ",".join(str(int(n)) for n in chapters) or None
-        cloud_opts = cloud_options(body, o, tts, v) if cloud else {}
+        cloud_opts = cloud_options(body, o, tts, v) if cloud and not gone else {}
         tts_build = str(o.get("tts_build") or "auto")
         if not cloud and fish_builds.is_fish_engine(tts):
             check_fish(tts, tts_build, v)
@@ -1165,8 +1181,22 @@ def create_app(token: str | None = None, port: int | None = None, data_dir: Path
         out_dir = Path(str(o.get("output_dir") or config.output_dir())).expanduser()
         mp3 = bool(o.get("mp3", False))
         stem = Path(book_entry["path"]).stem
-        return RenderOptions(output=out_dir / stem if mp3 else out_dir / f"{stem}.m4b", chapters=spec, mp3=mp3,
+        opts = RenderOptions(output=out_dir / stem if mp3 else out_dir / f"{stem}.m4b", chapters=spec, mp3=mp3,
                              bitrate=str(o.get("bitrate", "64k")), **common)
+        spare_kept_render(opts)  # the finished job names the file it wrote
+        return opts
+
+    async def kept_render(request: Request):
+        """The shut-down engine whose finished chapters of this book are on disk (the page offers to save them)."""
+        from folivox.pipeline import engine_gone, kept_engine
+        from folivox.tts.cloud import generator_class
+
+        entry = state.book(request.path_params["book_id"])
+        out_dir = Path(request.query_params.get("output_dir") or str(config.output_dir())).expanduser()
+        opts = RenderOptions(output=out_dir / f"{Path(entry['path']).stem}.m4b")
+        name = await asyncio.to_thread(kept_engine, opts)
+        gone = {"name": name, "label": generator_class(name).label} if engine_gone(name) else None
+        return JSONResponse({"kept": gone})
 
     def language_markup(book_id: str) -> Path | None:
         """For a book read by one voice: the markup reduced to the languages of its fragments, or None."""
@@ -1494,6 +1524,7 @@ def create_app(token: str | None = None, port: int | None = None, data_dir: Path
     def make_generator(name: str, model: str = ""):
         from folivox.providers import ProviderError
 
+        check_open("voicegen", name)
         cls = gen_class(name)
         ks = key_state(cls)
         if not (ks["key_in_env"] or ks["key_saved"]):
@@ -1561,7 +1592,7 @@ def create_app(token: str | None = None, port: int | None = None, data_dir: Path
                 "design_languages": design_languages(cls)}
                for cls in cloud_providers().values()]
         order = ["gemini", "cartesia", "fish", "elevenlabs", "openai"]  # by value for money
-        tags = {"gemini": "cheap and best", "openai": "low quality for non-English"}
+        tags = {"gemini": "cheap and best", "openai": "shuts down on January 6, 2027"}
         for p in out:
             p["tag"] = tags.get(p["name"], "")
         out.sort(key=lambda p: order.index(p["name"]) if p["name"] in order else len(order))
@@ -1605,12 +1636,13 @@ def create_app(token: str | None = None, port: int | None = None, data_dir: Path
                         "languages": list(voxcpm2.VoxCPM2Engine.languages)})
         order = ["cosyvoice3", "voxcpm2", "fish-drama3", "fish-s2", "gemini", "cartesia", "fish", "elevenlabs",
                  "openai"]  # free first
-        tags = {"gemini": "cheap and best", "openai": "low quality for non-English",
+        tags = {"gemini": "cheap and best", "openai": "shuts down on January 6, 2027",
                 "fish-drama3": "best"}
         for e in out:
             e["tag"] = tags.get(e["name"], "")
         out.sort(key=lambda e: order.index(e["name"]) if e["name"] in order else len(order))
-        return JSONResponse({"engines": out, "notice": COMMERCIAL_NOTICE, "default": fb.default_engine(hw)})
+        return JSONResponse({"engines": out, "notice": COMMERCIAL_NOTICE, "default": fb.default_engine(hw),
+                             "gone": gone_services("tts")})
 
     async def tts_estimate(request: Request):
         from folivox.tts import cost
@@ -1970,6 +2002,7 @@ def create_app(token: str | None = None, port: int | None = None, data_dir: Path
         Route("/api/books/{book_id}/languages", book_languages),
         Route("/api/books/{book_id}/pronounce", get_pronounce),
         Route("/api/books/{book_id}/pronounce", put_pronounce, methods=["PUT"]),
+        Route("/api/books/{book_id}/kept", kept_render),
         Route("/api/books/{book_id}/pronounce/sample", pronounce_sample),
         Route("/api/books/{book_id}/cover", get_cover),
         Route("/api/books/{book_id}/cover", put_cover, methods=["PUT", "POST"]),

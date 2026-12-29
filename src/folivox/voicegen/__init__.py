@@ -16,7 +16,7 @@ from pathlib import Path
 
 import numpy as np
 
-from folivox.providers import ProviderError, Registry
+from folivox.providers import OPENAI_SPEECH_END, ProviderError, Registry
 
 # Qwen3-TTS preset speakers and their native language (accent carries over into other languages).
 QWEN_SPEAKERS = {
@@ -120,11 +120,13 @@ GENERATORS.register("qwen3-customvoice", qwen_custom, "Qwen3-TTS 1.7B CustomVoic
                     needs="qwen-tts in a separate venv")
 # Cloud providers (your key, paid, the text leaves the computer; audio must never be bundled)
 for _name, _cls, _desc, _key in (
-        ("openai", "OpenAIVoice", "OpenAI TTS: 13 preset voices + style instructions", "OPENAI_API_KEY"),
+        ("openai", "OpenAIVoice", "OpenAI TTS: 13 preset voices; OpenAI shuts it down on January 6, 2027",
+         "OPENAI_API_KEY"),
         ("gemini", "Gemini", "Gemini API TTS: 30 preset voices, style notes", "GEMINI_API_KEY"),
         ("elevenlabs", "ElevenLabs", "ElevenLabs: preset voices + Voice Design from a text prompt",
          "ELEVENLABS_API_KEY"),
         ("cartesia", "Cartesia", "Cartesia Sonic: preset voices", "CARTESIA_API_KEY"),
         ("fish", "FishAudio", "Fish Audio Drama 3: library voices, voice from a description, clone your own voice",
          "FISH_API_KEY")):
-    GENERATORS.register(_name, f"folivox.voicegen.cloud_apis:{_cls}", _desc, local=False, needs=_key)
+    GENERATORS.register(_name, f"folivox.voicegen.cloud_apis:{_cls}", _desc, local=False, needs=_key,
+                        until=OPENAI_SPEECH_END if _name == "openai" else None)

@@ -33,11 +33,11 @@ RENDER_EPILOG = """\
 
 TOPICS: dict[str, tuple[str, str]] = {
     "cloud": ("Paid cloud reading engines", """\
-ElevenLabs, OpenAI, Gemini API, Cartesia and Fish Audio (Drama 3) can read the whole book instead of the local model.
+ElevenLabs, Gemini API, Cartesia and Fish Audio (Drama 3) can read the whole book instead of the local model.
 The book text is sent to the provider and [bold]billed to your account[/] (a whole book can cost tens of dollars).
 
   [cyan]folivox render book.epub --tts elevenlabs --tts-voice Rachel --preview 600[/]   cheap test first
-  [cyan]folivox render book.epub --tts openai --tts-voice coral --max-cost 10 --yes[/]   cap the spend; resumable
+  [cyan]folivox render book.epub --tts gemini --tts-voice Kore --max-cost 10 --yes[/]    cap the spend; resumable
 
 Before every cloud run Folivox shows an estimate and asks; [cyan]--yes[/] skips the question,
 [cyan]--max-cost N[/] stops cleanly at N USD (run again with a higher cap to continue).

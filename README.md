@@ -27,7 +27,7 @@ running entirely on your machine: no account, no subscription, no per-character 
 It is one application with many engines behind it. The book can be read by the free local CosyVoice 3, by the
 local [VoxCPM2](docs/native-runtime.md#voxcpm2) (the closest likeness to the sample voice), by the
 local [Fish Audio Drama 3](docs/fish-engines.md) (80+ languages, several voices in one scene; needs a Mac with enough memory),
-or by ElevenLabs, OpenAI, Gemini, Cartesia or Fish Audio online with your own API key. A narrator voice can come from the bundled
+or by ElevenLabs, Gemini, Cartesia or Fish Audio online with your own API key. A narrator voice can come from the bundled
 catalog, from your own recording, or be designed for this particular book. Everything around the voice,
 from text clean-up to quality control, chapters and a crash-safe journal, is the same whichever engine you choose.
 
@@ -127,7 +127,7 @@ Details, options, manual install and troubleshooting: [docs/install.md](docs/ins
 
 | | Free, on your computer | With an online engine (your API key) |
 |---|---|---|
-| **Who reads** | CosyVoice 3, VoxCPM2 or Fish Audio Drama 3 (80+ languages), local and offline | ElevenLabs, OpenAI, Gemini, Cartesia or Fish Audio |
+| **Who reads** | CosyVoice 3, VoxCPM2 or Fish Audio Drama 3 (80+ languages), local and offline | ElevenLabs, Gemini, Cartesia or Fish Audio |
 | **Voice** | Clones any sample: bundled, recorded, uploaded, cut from a video or generated; several voices in one book | The provider's voices, or a voice designed or localised for the book |
 | **Cost** | Free (Drama 3 needs a Mac with enough memory) | Estimated before you start, confirmed by you, with an optional spending cap |
 | **Your text** | Never leaves your computer | Sent to that provider |

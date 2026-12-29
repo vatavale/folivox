@@ -38,7 +38,7 @@ def test_engine_list_has_prices_limits_and_badges(env):
     # the optional Fish engines appear only where a build can run (Apple Silicon): not part of this check
     assert [e["name"] for e in data["engines"] if not e.get("fish")] == [
         "cosyvoice3", "gemini", "cartesia", "fish", "elevenlabs", "openai"]
-    assert by["gemini"]["tag"] == "cheap and best" and "non-English" in by["openai"]["tag"]
+    assert by["gemini"]["tag"] == "cheap and best" and "January 6, 2027" in by["openai"]["tag"]
     assert by["cosyvoice3"]["local"] and not by["openai"]["local"]
     assert set(by) >= {"elevenlabs", "openai", "gemini", "cartesia", "fish"}
     assert by["fish"]["models"][0]["id"] == "drama-3" and by["fish"]["voice_modes"] == ["preset", "design", "clone"]

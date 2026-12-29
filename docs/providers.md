@@ -8,7 +8,7 @@ folivox providers        # what is available and selected
 |---|---|---|
 | `tts` | `cosyvoice3` | `fish-s2`, `fish-drama3` ([Fish Audio engines](fish-engines.md): optional download, own licence), and the paid cloud engines |
 | `asr` | `auto` (mlx-whisper / faster-whisper) | `openai` (any OpenAI-compatible transcription API) |
-| `voicegen` | `qwen3-voicedesign`, `qwen3-customvoice` | `gemini`, `openai`, `elevenlabs`, `cartesia`, `fish` |
+| `voicegen` | `qwen3-voicedesign`, `qwen3-customvoice` | `gemini`, `elevenlabs`, `cartesia`, `fish` (`openai` [until January 6, 2027](cloud-engines.md#openai-voices-end-on-january-6-2027)) |
 | `llm` | `ollama` | `openai` (OpenAI, OpenRouter, llama.cpp server… any OpenAI-compatible API), `anthropic` (Claude through Anthropic's API, with prompt caching) |
 
 Choose with CLI options, `FOLIVOX_TTS` / `FOLIVOX_ASR` / `FOLIVOX_VOICEGEN` / `FOLIVOX_LLM`, or a
