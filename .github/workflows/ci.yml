@@ -12,7 +12,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        # No macOS: GitHub often has no free runner for it and the run turns red without a single test. The pre-push
+        # hook (.githooks/pre-push) runs the same checks on the maintainer's Mac.
+        os: [ubuntu-latest, windows-latest]
         python: ["3.10", "3.14"]  # the oldest and newest that requires-python allows
     steps:
       - uses: actions/checkout@v4
@@ -23,8 +25,6 @@ jobs:
         if: runner.os == 'Windows'
       - run: sudo apt-get update && sudo apt-get install -y ffmpeg
         if: runner.os == 'Linux'
-      - run: brew install ffmpeg
-        if: runner.os == 'macOS'
       # Core + test deps only: readers, text processing, journal, assembly. No model inference.
       - run: uv sync --no-default-groups --group dev --group test
       - run: uv run ruff check src tests
