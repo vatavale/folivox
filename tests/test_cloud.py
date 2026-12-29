@@ -172,6 +172,15 @@ def test_elevenlabs_design_one_request_per_three_takes(tmp_path):
     assert ElevenLabs.estimate_for(len(text), 4, "design")["chars"] == 2 * len(text)
 
 
+def test_elevenlabs_design_checks_the_preview_model_before_sending_text(tmp_path):
+    fake = Fake()
+    g = make(ElevenLabs, fake, model="eleven_v4")
+    g.mode = "design"
+    with pytest.raises(CloudError, match="does not list 'bo'"):
+        g.generate([job(tmp_path, lang="bo", text="x" * 150, description="A calm, unhurried narrator")])
+    assert not fake.calls
+
+
 def test_elevenlabs_design_input_rules(tmp_path):
     g = make(ElevenLabs, Fake(ok({})))
     g.mode = "design"

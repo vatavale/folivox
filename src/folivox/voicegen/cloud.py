@@ -104,6 +104,7 @@ class CloudGenerator(VoiceGenerator):
     mode = "preset"  # the active mode; callers switch it to "design" where the provider offers it
     modes: tuple[str, ...] = ("preset",)
     languages: tuple[str, ...] = ("en",)  # ISO 639-1 codes the provider can speak
+    model_languages: dict[str, tuple[str, ...]] = {}
     key_env = ""
     price_note = ""
     blurb = ""  # plain-language summary for the UI: what it is good for, in a sentence or two
@@ -161,8 +162,20 @@ class CloudGenerator(VoiceGenerator):
 
     # ---- declared capabilities -------------------------------------------------------------------
     @classmethod
+    def languages_for(cls, model: str) -> tuple[str, ...]:
+        # Before discovery the studio shows the default model. Generation checks the resolved id.
+        if model in ("auto", "latest") and cls.models:
+            model = cls.models[0]["id"]
+        return cls.model_languages.get(model, cls.languages)
+
+    @property
+    def spoken_languages(self) -> tuple[str, ...]:
+        return self.languages_for(self.model) if self.model_languages else self.languages
+
+    @classmethod
     def capabilities(cls) -> dict:
         return {"name": cls.name, "label": cls.label or cls.name, "modes": list(cls.modes),
+                "model_languages": cls.model_languages,
                 "languages": list(cls.languages), "key_env": cls.key_env, "price_note": cls.price_note,
                 "terms_url": cls.terms_url, "docs_url": cls.docs_url, "commercial": cls.commercial,
                 "max_chars": cls.max_chars, "model_max_chars": dict(getattr(cls, "LIMITS", None) or {}),
@@ -269,10 +282,12 @@ class CloudGenerator(VoiceGenerator):
             raise CloudError(f"{self.label or self.name}: the text is {len(text)} characters, the limit is "
                              f"{self.max_chars}", "bad_request")
 
-    def check_lang(self, lang: str) -> None:
-        if lang not in self.languages:
+    def check_lang(self, lang: str, languages: tuple[str, ...] | None = None) -> None:
+        if languages is None:
+            languages = self.spoken_languages
+        if lang not in languages:
             raise CloudError(f"{self.label or self.name} does not list {lang!r}; supported: "
-                             f"{', '.join(self.languages)}", "bad_request")
+                             f"{', '.join(languages)}", "bad_request")
 
     # ---- generation ------------------------------------------------------------------------------
     def synth(self, job: Job) -> bytes:

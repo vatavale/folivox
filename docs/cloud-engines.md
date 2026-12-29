@@ -24,6 +24,11 @@ for the whole run, so every fragment sounds the same. Tick *Keep this voice* in 
 every later book (`--tts-voice "Calm narrator"`, `folivox tts-voices gemini`, delete with `--delete`); otherwise it
 is deleted when the book is finished. A kept voice uses a slot of your provider plan.
 
+Like Fish Audio, Gemini and ElevenLabs can read [languages without text rules](how-it-works.md#languages-without-rules).
+The model matters: Gemini 3.8 Flash TTS and Eleven v3 and v4 read Slovenian, but Flash-Lite does not.
+For an ElevenLabs voice sample made from a description, the design model reads the sample text. For a whole
+book it chooses its own preview text, then the selected reading model reads the book.
+
 ### Fish Audio (Drama 3)
 
 `FISH_API_KEY` (an API key from fish.audio/app/developers; add credit there, the free plan's credits do not apply to

@@ -1670,7 +1670,7 @@ $("#mk-vd-write").onclick = async () => {
 };
 function vdProvider() { return VD.provs.find(p => p.name === $("#mk-vd-prov").value); }
 async function vdProviders() {
-  try { VD.provs = (await api("/api/gen/providers")).providers.filter(p => p.modes.includes("design") && (!p.languages || p.languages.includes(book.lang))); }
+  try { VD.provs = (await api("/api/gen/providers")).providers.filter(p => p.modes.includes("design") && (!p.languages || modelLangs(p, "auto", "design").includes(book.lang))); }
   catch (e) { VD.provs = []; }
   $("#mk-vd-prov").innerHTML = VD.provs.map(p => `<option value="${esc(p.name)}">${esc(p.label)}</option>`).join("");
   $("#mk-vd-gen").disabled = !VD.provs.length; if (!VD.provs.length) $("#mk-vd-est").textContent = t("mk.vd.nodesign");
@@ -1678,7 +1678,8 @@ async function vdProviders() {
 }
 function vdModels() {
   const p = vdProvider(); if (!p) return;
-  $("#mk-vd-model").innerHTML = `<option value="auto">${esc(t("eng.autonew"))}</option>` + (p.models || []).map(m => `<option value="${esc(m.id)}">${esc(m.label || m.id)}</option>`).join("");
+  const models = (p.models || []).filter(m => !p.languages || modelLangs(p, m.id, "design").includes(book.lang));
+  $("#mk-vd-model").innerHTML = `<option value="auto">${esc(t("eng.autonew"))}</option>` + models.map(m => `<option value="${esc(m.id)}">${esc(m.label || m.id)}</option>`).join("");
   vdEstimate();
 }
 const vdPrompt = () => { const el = document.querySelector(`#mk-vd-cards textarea[data-tier="${VD.tier}"]`); return el ? el.value.trim() : ""; };
@@ -1781,10 +1782,17 @@ function setBook(b, keep, lang) {
   drawAudio();
 }
 const WEAK_RULELESS = new Set(["cs", "sv", "hi"]);  // measured: the online voice reads numbers less reliably in these
-const engReads = (e, c) => !e || !(e.languages || e.voice_langs) || (e.languages || []).includes(c) || (e.voice_langs || []).includes(c);
+function modelLangs(e, model, mode) {
+  if (mode === "design" && e.design_languages) return e.design_languages;
+  if (!model || model === "auto" || model === "latest") model = e.models?.[0]?.id;
+  const langs = e.model_languages?.[model];
+  return Array.isArray(langs) ? langs : e.languages || [];
+}
+const engReads = (e, c) => !e || !(e.languages || e.voice_langs) || (e.voice_langs || []).includes(c) ||
+  modelLangs(e, e === ENG.cur() ? $("#o-tts_model").value : "auto").includes(c);
 const engFor = (c) => ENG.list.find(e => engReads(e, c));  // the first engine (free ones first) that reads the language
 function fillLangs(cur) {  // the nine languages with rules first, then the rest by name, in one list
-  const more = new Set(); (ENG.list || []).forEach(e => (e.voice_langs || []).forEach(c => more.add(c)));
+  const more = new Set(); (ENG.list || []).forEach(e => [...modelLangs(e), ...(e.voice_langs || [])].forEach(c => more.add(c)));
   if (cur && !LANGS[cur]) more.add(cur);
   const opt = (c, n) => `<option value="${c}" ${c === cur ? "selected" : ""}>${esc(n)}</option>`;
   const other = [...more].filter(c => !LANGS[c]).sort((a, b) => lname(a).localeCompare(lname(b)));
@@ -2191,7 +2199,13 @@ async function restoreSession() {
     voice = s.voice || ""; setBook(book, new Set(s.chapters || []), s.lang);
     for (const [id, v] of Object.entries(s.options || {})) { const e = document.getElementById(id); if (e) e.value = v; }
   } catch (e) { book = null; log(t("log.restorefail", { msg: e.message }), "warn"); }  // never block the page over it
-  finally { restoring = false; if (typeof ENG !== "undefined" && ENG.list.length) { if (ENG.cur().name !== ENG.shown) engChange(); else optionsVisibility(); } }  // the session may have set another engine
+  finally {
+    restoring = false;
+    if (typeof ENG !== "undefined" && ENG.list.length) {
+      if (ENG.cur().name !== ENG.shown) engChange();
+      else { optionsVisibility(); if (book) { langHint(); runSummary(); } }  // the saved model may read fewer languages
+    }
+  }
 }
 
 // ---- jobs: the studio view -----------------------------------------------------------------------
@@ -2671,6 +2685,7 @@ $("#o-qa").addEventListener("change", optionsVisibility);
 function engChange() {
   vmodeSync();
   const e = ENG.cur(); if (!e) return; ENG.shown = e.name;
+  if (e.cloud) $("#o-tts_model").innerHTML = engModelOptions(e);
   try { localStorage.setItem("folivox.tts", e.name); } catch (x) {}
   document.querySelectorAll(".eng-cloud").forEach(el => el.hidden = !e.cloud);
   $("#v-local").hidden = false;
@@ -2684,7 +2699,6 @@ function engChange() {
   if (book) fillLangs($("#lang").value || book.lang);
   if (e.fish) fishRefresh(); else $("#eng-fish").hidden = true;
   if (!e.cloud) return;
-  $("#o-tts_model").innerHTML = `<option value="auto">${esc(t("eng.autonew"))}</option>` + e.models.map(m => `<option value="${esc(m.id)}">${esc(m.label)}${e.prices[m.id] != null ? ` (≈ $${dec(e.prices[m.id], 2)}/${t("u.h")})` : ""}${m.note ? " — " + esc(m.note) : ""}</option>`).join("");
   maxFragmentHint();
   $("#o-tts_mode").innerHTML = e.voice_modes.map(m => `<option value="${m}">${esc((e.mode_labels || {})[m] || m)}</option>`).join("");
   $("#eng-terms").href = e.terms_url || "#"; $("#o-tts_mode").parentElement.hidden = e.voice_modes.length < 2;
@@ -2876,7 +2890,7 @@ $("#o-output_dir").addEventListener("input", runSummary);
 api("/api/settings").then(s => { if (s.output_dir) { $("#o-output_dir").placeholder = s.output_dir; runSummary(); } }).catch(() => {});
 $("#o-tts").onchange = () => { engChange(); addRules(); if (av) showSample(); }; 
 ["#o-tts_model", "#o-takes", "#o-qa"].forEach(i => $(i).addEventListener("change", engEstimate));
-$("#o-tts_model").addEventListener("change", () => { const e = ENG.cur(); if (e && e.cloud) engBlurbShow(e); maxFragmentHint(); });
+$("#o-tts_model").addEventListener("change", () => { const e = ENG.cur(); if (e && e.cloud) engBlurbShow(e); maxFragmentHint(); langHint(); });
 document.addEventListener("change", (ev) => { if (ev.target.closest && ev.target.closest("#chapters, .chap, #chlist")) engEstimate(); });
 
 // -- generate a reference voice with a cloud provider -----------------------------------------------------------
@@ -2912,7 +2926,9 @@ function gpProviders() {
   gpProvider();
 }
 function gpLangs() {  // the languages the chosen service reads: the nine first, then the rest by name
-  const all = (GP.prov.languages && GP.prov.languages.length) ? GP.prov.languages : Object.keys(LANGS);
+  const model = $("#gp-model").value;
+  const langs = modelLangs(GP.prov, model === "__custom" ? $("#gp-model-custom").value.trim() : model, GP.mode);
+  const all = langs.length ? langs : Object.keys(LANGS);
   const opt = (c) => `<option value="${c}">${esc(lname(c))}</option>`;
   const main = Object.keys(LANGS).filter(c => all.includes(c));
   const rest = all.filter(c => !LANGS[c]).sort((x, y) => lname(x).localeCompare(lname(y)));
@@ -2936,7 +2952,7 @@ function gpProvider() {
   const modeOrder = [...p.modes].sort((a, b) => (b === "localize") - (a === "localize"));  // the best option first
   $("#gp-modes").innerHTML = modeOrder.map(m => `<div class="gp-mode ${m === GP.mode ? "sel" : ""}" role="radio" tabindex="0" aria-checked="${m === GP.mode}" data-m="${m}"><b>${esc(({ preset: t("gp.mode.preset"), design: t("gp.mode.design"), localize: t("gp.mode.localize"), clone: t("gp.mode.clone") })[m] || m)}${m === "localize" ? ` <span class="vbadge best">${t("badge.best")}</span>` : ""}</b><small>${esc(hints[m] || "")}${(p.sample_usd || {})[m] != null ? " · " + money(p.sample_usd[m]) : ""}</small></div>`).join("");
   gpLangs(); gpMode();
-  if (!GP.textInit) { GP.textInit = true; gpTexts("builtin"); }
+  if (!GP.textInit || (GP.textSrc === "builtin" && !GP.tx.builtin)) { GP.textInit = true; gpTexts("builtin"); }
 }
 $("#gp-provs").addEventListener("click", (e) => { const c = e.target.closest("[data-p]"); if (c) { GP.prov = GP.providers.find(p => p.name === c.dataset.p); gpProviders(); } });
 $("#gp-provs").addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { const c = e.target.closest("[data-p]"); if (c) { e.preventDefault(); c.click(); } } });
@@ -2988,7 +3004,15 @@ $("#gp-vplay").onclick = () => {
   GP.vaudio.onended = GP.vaudio.onpause = () => { $("#gp-vplay").textContent = t("gp.hear"); }; GP.vaudio.play().catch(() => { $("#gp-vplay").textContent = t("gp.hear"); });
 };
 $("#gp-lang").onchange = () => { if (GP.prov && GP.mode !== "design") gpVoices(); GP.tx.builtin = null; if (GP.textSrc === "builtin") gpTexts("builtin"); };
-$("#gp-model").addEventListener("change", () => { $("#gp-model-custom").hidden = $("#gp-model").value !== "__custom"; gpCheck(); });
+function gpModelChanged() {
+  $("#gp-model-custom").hidden = $("#gp-model").value !== "__custom";
+  const lang = $("#gp-lang").value;
+  gpLangs();
+  if ($("#gp-lang").value !== lang) $("#gp-lang").onchange();
+  gpCheck();
+}
+$("#gp-model").addEventListener("change", gpModelChanged);
+$("#gp-model-custom").addEventListener("change", gpModelChanged);
 $("#gp-keysave").onclick = async () => {
   const v = $("#gp-key").value.trim(); if (!v) return;
   try { await api("/api/keys/" + GP.prov.key_env, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ value: v }) }); $("#gp-key").value = ""; await gpLoad(); loadKeys().catch(() => {}); }

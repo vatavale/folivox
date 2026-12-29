@@ -251,6 +251,31 @@ def test_generated_voices_are_never_bundled(env):
     assert not any("commercial" in v.source.lower() for v in voices.bundled())
 
 
+@pytest.mark.parametrize("provider,model,status", [
+    ("gemini", "gemini-3.8-flash-tts", 200),
+    ("gemini", "gemini-3.8-flash-lite-tts", 400),
+    ("elevenlabs", "eleven_v4", 200),
+    ("elevenlabs", "eleven_v3", 200),
+    ("elevenlabs", "eleven_multilingual_v2", 400),
+])
+def test_slovenian_estimate_by_model(env, provider, model, status):
+    _, make, _ = env
+    c = make()
+    body = start_body(provider=provider, model=model, lang="sl")
+    assert c.post("/api/gen/estimate", json=body).status_code == status
+
+
+def test_elevenlabs_sample_languages_depend_on_mode(env):
+    _, make, _ = env
+    c = make()
+    body = start_body(provider="elevenlabs", model="eleven_v4", lang="bo", description="A calm, low, warm voice")
+    assert c.post("/api/gen/estimate", json=body).status_code == 200
+    body["mode"] = "design"
+    assert c.post("/api/gen/estimate", json=body).status_code == 400
+    body["lang"] = "mi"
+    assert c.post("/api/gen/estimate", json=body).status_code == 200
+
+
 def test_models_are_listed_and_a_model_can_be_chosen(env, monkeypatch):
     holder, make, _ = env
     monkeypatch.setenv("GEMINI_API_KEY", "k")

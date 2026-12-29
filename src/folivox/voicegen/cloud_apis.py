@@ -43,6 +43,14 @@ class Gemini(CloudGenerator):
     """Gemini API speech generation: 30 preset voices, or a voice designed from a description (3.8 models)."""
 
     name, label, modes, languages = "gemini", "Gemini API", ("preset", "design"), LANGS
+    # Folivox codes in https://aistudio.google.com/docs/speech-generation#languages (2026-12-26).
+    _LITE = LANGS + tuple("af am ar as az be bg bn bs ca cs da el et eu fa gl gu he hi hr ht hu hy id is jv ka "
+                          "kk km kn lo lv mk ml mn mr ms mt nb ne nl nn no pa pl ps pt ro si sk sr ta te tl tr "
+                          "uz vi".split())
+    model_languages = {
+        "gemini-3.8-flash-lite-tts": _LITE,
+        "gemini-3.8-flash-tts": _LITE + ("fi", "lb", "lt", "my", "sd", "sl", "sq", "sv", "sw", "th"),
+    }
     mode_labels = {"preset": "Pick a voice", "design": "Describe a voice (made for this run, then deleted)"}
     style = True
     blurb = (
@@ -70,7 +78,7 @@ class Gemini(CloudGenerator):
               "Laomedeia", "Achernar", "Alnilam", "Schedar", "Gacrux", "Pulcherrima", "Achird", "Zubenelgenubi",
               "Vindemiatrix", "Sadachbia", "Sadaltager", "Sulafat")
     LOCALES = {"en": "en-US", "ru": "ru-RU", "de": "de-DE", "fr": "fr-FR", "es": "es-ES", "it": "it-IT",
-               "zh": "zh-CN", "ja": "ja-JP", "ko": "ko-KR"}
+               "zh": "zh-CN", "ja": "ja-JP", "ko": "ko-KR", "sl": "sl-SI"}
     BASE = "https://generativelanguage.googleapis.com/v1beta"
 
     def headers(self):
@@ -149,9 +157,11 @@ class Gemini(CloudGenerator):
             if key not in made:
                 if not self.model.startswith("gemini-3.8"):
                     raise CloudError(f"Gemini voice design needs a gemini-3.8 model, not {self.model}", "bad_request")
-                r = self.call("POST", f"{self.BASE}/voices", {"store": True, "voice": {
-                    "model": self.model, "type": "prompted", "display_name": f"folivox-{uuid.uuid4().hex[:8]}",
-                    "language_code": self.LOCALES.get(j.lang, "en-US"), "prompted": {"input": j.description}}}).json()
+                voice = {"model": self.model, "type": "prompted", "display_name": f"folivox-{uuid.uuid4().hex[:8]}",
+                         "prompted": {"input": j.description}}
+                if j.lang in self.LOCALES:  # optional: https://ai.google.dev/api/voices (2026-12-26)
+                    voice["language_code"] = self.LOCALES[j.lang]
+                r = self.call("POST", f"{self.BASE}/voices", {"store": True, "voice": voice}).json()
                 if not r.get("id"):
                     raise CloudError("Gemini did not return a voice id for the description", "server")
                 made[key] = r["id"]
@@ -267,6 +277,14 @@ class ElevenLabs(CloudGenerator):
     """ElevenLabs: preset voices via text-to-speech, Voice Design previews from a text description."""
 
     name, label, modes, languages = "elevenlabs", "ElevenLabs", ("preset", "design"), LANGS
+    # https://elevenlabs.io/docs/help-center/other/what-languages-do-you-support (2026-12-26).
+    _V3 = LANGS + tuple("af ar as az be bg bn bs ca cs cy da el et eu fa fi ga gl gu he hi hr hu hy id is jv ka "
+                        "kk kn lb lt lv mi mk ml mn mr ms mt my ne nl no pa pl ps pt ro sd sk sl sr sv sw ta te "
+                        "th tl tr uk ur uz vi yo".split())
+    model_languages = {
+        "eleven_v3": _V3,
+        "eleven_v4": _V3 + ("am", "bo", "km", "lo", "si", "sn"),
+    }
     style = True  # eleven_v3 / eleven_v4 read audio tags such as "[calm]" as direction, not as words
     blurb = (
         'Very natural voices. Describe a new voice in words and get 3 different candidates at once, or '
@@ -291,7 +309,11 @@ class ElevenLabs(CloudGenerator):
     LIMITS = {"eleven_v4": 10000, "eleven_v4_turbo": 10000, "eleven_v3": 5000, "eleven_multilingual_v2": 10000,
               "eleven_flash_v2_5": 40000}
 
-    def __init__(self, design_model: str = "eleven_ttv_v3", **kw):
+    @classmethod
+    def design_languages(cls, model: str) -> tuple[str, ...]:
+        return cls._V3 if model == "eleven_ttv_v3" else cls.languages
+
+    def __init__(self, design_model: str = DESIGN_MODELS[0], **kw):
         super().__init__(**kw)
         self.design_model = design_model
         self.names, self.details = {}, {}
@@ -396,7 +418,7 @@ class ElevenLabs(CloudGenerator):
             return super().generate(jobs, progress)
         groups: dict[tuple[str, str], list[Job]] = {}
         for j in jobs:
-            self.check_lang(j.lang)
+            self.check_lang(j.lang, self.design_languages(self.design_model))
             if not 100 <= len(j.text) <= 1000:
                 raise CloudError("ElevenLabs Voice Design needs a text of 100–1000 characters", "bad_request")
             if len(j.description) < 20:

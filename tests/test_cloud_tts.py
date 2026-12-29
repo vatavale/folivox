@@ -13,6 +13,7 @@ from folivox.tts import ENGINES
 from folivox.tts.cloud import CloudTTS, CloudVoice
 from folivox.tts.cost import book_chars, estimate
 from folivox.voicegen.cloud import CloudError, Response
+from folivox.voicegen.cloud_apis import ElevenLabs, Gemini
 
 SENTENCE = "The morning was calm and the lake was quiet. "
 
@@ -53,6 +54,38 @@ def test_registered_as_cloud_engines():
                       ("gemini", "GEMINI_API_KEY"), ("cartesia", "CARTESIA_API_KEY"), ("fish", "FISH_API_KEY")):
         p = ENGINES.get(name)
         assert not p.local and p.needs == env
+
+
+@pytest.mark.parametrize("cls,model", [(Gemini, "gemini-3.8-flash-tts"), (ElevenLabs, "eleven_v4"),
+                                       (ElevenLabs, "eleven_v3")])
+def test_slovenian_cloud_voice(cls, model):
+    fake = Fake()
+    eng = CloudTTS(cls.name, generator=make(cls, fake, model=model))
+    assert eng.make_voice(lang="sl").model == model
+    assert "sl" in eng.languages
+    assert not fake.calls
+
+
+def test_gemini_design_keeps_the_book_language():
+    fake = Fake(ok({"id": "v-1"}))
+    eng = gemini_engine(fake)
+    eng.make_voice(lang="sl", mode="design", description="A calm, low, warm voice")
+    assert fake.calls[0]["json"]["voice"]["language_code"] == "sl-SI"
+
+
+def test_gemini_design_omits_unknown_locale():
+    fake = Fake(ok({"id": "v-1"}))
+    gemini_engine(fake).make_voice(lang="hr", mode="design", description="A calm, low, warm voice")
+    assert "language_code" not in fake.calls[0]["json"]["voice"]
+
+
+def test_slovenian_rejected_when_auto_discovers_flash_lite():
+    fake = Fake(ok({"models": [{"name": "models/gemini-3.8-flash-lite-tts"}]}))
+    eng = CloudTTS("gemini", generator=make(Gemini, fake, model="auto"))
+    with pytest.raises(CloudError, match="does not list 'sl'"):
+        eng.make_voice(lang="sl")
+    assert "sl" not in eng.languages
+    assert [call["method"] for call in fake.calls] == ["GET"]
 
 
 def test_request_is_built_from_voice_and_style():
@@ -163,11 +196,12 @@ def test_json_body_has_no_key():
     assert "sk-test" not in json.dumps(fake.calls[0]["json"])
 
 
-def test_elevenlabs_design_saves_one_voice_for_the_whole_book_and_deletes_it():
+@pytest.mark.parametrize("lang", ["en", "bo"])  # v4 reads the book; the design model chooses its own sample
+def test_elevenlabs_design_saves_one_voice_for_the_whole_book_and_deletes_it(lang):
     fake = Fake(ok({"previews": [{"generated_voice_id": "gen-1"}, {"generated_voice_id": "gen-2"}]}),
                 ok({"voice_id": "v-9"}), ok({"status": "ok"}))
     eng, _ = engine("elevenlabs", fake)
-    v = eng.make_voice("", None, "en", "design", "a calm, warm woman in her forties, unhurried narrator")
+    v = eng.make_voice("", None, lang, "design", "a calm, warm woman in her forties, unhurried narrator")
     assert v.speaker == "v-9" and v.mode == "design"
     design, save = fake.calls[0], fake.calls[1]
     assert design["url"].endswith("/v1/text-to-voice/design") and design["json"]["auto_generate_text"] is True
