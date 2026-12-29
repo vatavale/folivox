@@ -1249,6 +1249,8 @@ def _render(book: Book, opts: RenderOptions, events: Events) -> Path:
                     asr = ASR_PROVIDERS.create(opts.asr, language=opts.lang,
                                                **({"device": "cpu"} if opts.device == "cpu" and opts.asr == "auto"
                                                   else {}))
+                if notice := getattr(asr, "notice", ""):
+                    events.warning(notice)
             except Exception as e:  # noqa: BLE001 — QA is optional; do not block the whole render
                 events.warning(f"Speech recognition could not be loaded ({e}); rendering without the quality check")
                 asr = None

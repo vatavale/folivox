@@ -11,11 +11,15 @@ import json
 import os
 import platform
 import sys
+import urllib.error
+import urllib.parse
 import urllib.request
 import uuid
+from datetime import date
 
 import numpy as np
 
+from folivox import providers
 from folivox.providers import Registry
 
 MLX_MODEL = "mlx-community/whisper-large-v3-turbo"
@@ -68,6 +72,7 @@ class ASR:
     """Transcribes float32 mono audio into text in ``language``."""
 
     name = ""
+    notice = ""  # something the user should know although the recogniser works; the render shows it as a warning
 
     def __init__(self, language: str = "ru"):
         language = {"nb": "no"}.get(language, language)
@@ -214,17 +219,51 @@ class FasterWhisper(ASR):
         return text, [(w.word.strip(), w.start, w.end) for s in segments for w in (s.words or ())]
 
 
+OPENAI_URL = "https://api.openai.com/v1"
+OPENAI_MODEL = "gpt-transcribe"  # $0.0045 per minute of audio (OpenAI's pricing page, December 2026)
+# A server of the user's own (base_url) with no model configured is asked as it always was: many such servers ignore
+# the name, and they know the ``language`` field, not the ``languages`` of gpt-transcribe.
+COMPATIBLE_MODEL = "gpt-4o-transcribe"
+# The day OpenAI shuts a transcription model down (developers.openai.com/api/docs/deprecations). Of the two suggested
+# replacements only gpt-transcribe takes files at /audio/transcriptions; gpt-live-transcribe is Realtime only.
+OPENAI_MODEL_ENDS = {
+    "gpt-4o-mini-transcribe-2025-03-20": date(2027, 1, 20),
+    "gpt-4o-mini-transcribe-2025-12-15": date(2027, 2, 26),
+    "gpt-4o-mini-transcribe": date(2027, 2, 26),
+    "gpt-4o-transcribe": date(2027, 2, 26),
+    "gpt-4o-transcribe-diarize": date(2027, 2, 26),
+    "whisper-1": date(2027, 2, 26),
+}
+
+
+def _is_openai(base_url: str) -> bool:
+    """OpenAI's own API, its regional hosts (eu.api.openai.com) included."""
+    host = urllib.parse.urlsplit(base_url).hostname or ""
+    return host == "api.openai.com" or host.endswith(".api.openai.com")
+
+
 class OpenAIASR(ASR):
     """OpenAI-compatible transcription API. Costs money per minute; uses the user's own key."""
 
     name = "openai"
 
-    def __init__(self, language: str = "ru", model: str = "gpt-4o-transcribe",
-                 base_url: str = "https://api.openai.com/v1", api_key_env: str = "OPENAI_API_KEY"):
+    def __init__(self, language: str = "ru", model: str | None = None, base_url: str = OPENAI_URL,
+                 api_key_env: str = "OPENAI_API_KEY"):
         from folivox.config import api_key
 
         super().__init__(language)
-        self.model, self.base_url = model, base_url.rstrip("/")
+        self.base_url = base_url.rstrip("/")
+        official = _is_openai(self.base_url)
+        self.model = model or (OPENAI_MODEL if official else COMPATIBLE_MODEL)
+        # another server may go on serving whisper-1 under that name: only OpenAI's own API has the end dates
+        end = OPENAI_MODEL_ENDS.get(self.model) if official else None
+        if end:
+            day = f"{end:%B} {end.day}, {end.year}"
+            fix = f'set model = "{OPENAI_MODEL}" in [asr.openai] of config.toml, or remove the model line'
+            if providers.today() >= end:
+                raise ASRUnavailable(f"OpenAI shut down the speech recognition model {self.model} on {day}: {fix}")
+            self.notice = f"OpenAI shuts down the speech recognition model {self.model} on {day}: {fix}"
+        self._refused_languages: set[str] = set()
         self.key = api_key(api_key_env, "openai ASR")
 
     def transcribe(self, audio, sample_rate, prompt=None, language=None):
@@ -233,15 +272,43 @@ class OpenAIASR(ASR):
         buf = io.BytesIO()
         sf.write(buf, _resample(audio, sample_rate), 16000, format="WAV", subtype="PCM_16")
         fields = {"model": self.model, "response_format": "json"}
-        if language or self.language:
-            fields["language"] = language or self.language
         if prompt:
             fields["prompt"] = prompt
-        body, ctype = _multipart(fields, ("file", "audio.wav", buf.getvalue()))
+        language = language or self.language
+        if self.model != OPENAI_MODEL:
+            return self._send({**fields, "language": language} if language else fields, buf.getvalue())
+        # gpt-transcribe takes a list of languages instead of ``language``, and refuses a request with a code it does
+        # not know. OpenAI publishes no list of them, so a refused one is left to the model's own detection.
+        language = {"jw": "jv"}.get(language, language)  # Whisper's own code for Javanese
+        if language and language not in self._refused_languages:
+            try:
+                return self._send({**fields, "languages[]": language}, buf.getvalue())
+            except _Refused as e:
+                if e.status not in (400, 422) or "language" not in str(e).lower():
+                    raise
+                self._refused_languages.add(language)
+        return self._send(fields, buf.getvalue())
+
+    def _send(self, fields: dict, wav: bytes) -> str:
+        from folivox.voicegen.cloud import Response, error_text
+
+        body, ctype = _multipart(fields, ("file", "audio.wav", wav))
         req = urllib.request.Request(f"{self.base_url}/audio/transcriptions", data=body, method="POST",
                                      headers={"Authorization": f"Bearer {self.key}", "Content-Type": ctype})
-        with urllib.request.urlopen(req, timeout=120) as r:
-            return json.loads(r.read())["text"].strip()
+        try:
+            with urllib.request.urlopen(req, timeout=120) as r:
+                return json.loads(r.read())["text"].strip()
+        except urllib.error.HTTPError as e:
+            why = error_text(Response(e.code, e.read() or b"", {})) or e.reason
+            raise _Refused(f"{self.model}: HTTP {e.code}, {why}", e.code) from None
+
+
+class _Refused(RuntimeError):
+    """The transcription server answered with an error; the message carries its own explanation."""
+
+    def __init__(self, message: str, status: int):
+        super().__init__(message)
+        self.status = status
 
 
 def _multipart(fields: dict, file: tuple[str, str, bytes]) -> tuple[bytes, str]:

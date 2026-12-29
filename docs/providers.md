@@ -7,7 +7,7 @@ folivox providers        # what is available and selected
 | Kind | Local (default) | Optional |
 |---|---|---|
 | `tts` | `cosyvoice3` | `fish-s2`, `fish-drama3` ([Fish Audio engines](fish-engines.md): optional download, own licence), and the paid cloud engines |
-| `asr` | `auto` (mlx-whisper / faster-whisper) | `openai` (any OpenAI-compatible transcription API) |
+| `asr` | `auto` (mlx-whisper / faster-whisper) | `openai` (`gpt-transcribe`, or any OpenAI-compatible transcription API) |
 | `voicegen` | `qwen3-voicedesign`, `qwen3-customvoice` | `gemini`, `elevenlabs`, `cartesia`, `fish` (`openai` [until January 6, 2027](cloud-engines.md#openai-voices-end-on-january-6-2027)) |
 | `llm` | `ollama` | `openai` (OpenAI, OpenRouter, llama.cpp server… any OpenAI-compatible API), `anthropic` (Claude through Anthropic's API, with prompt caching) |
 
@@ -33,6 +33,23 @@ api_key_env = "OPENROUTER_API_KEY"
 [llm.anthropic]                       # pip install 'folivox[anthropic]'; key: ANTHROPIC_API_KEY
 model = "claude-opus-5-5"             # or claude-sonnet-5-5, claude-haiku-5-5
 effort = "medium"                     # optional: low | medium | high | xhigh | max (unset: high, where the model has adaptive thinking)
+```
+
+**Speech recognition through OpenAI** (`--asr openai`) checks the takes with `gpt-transcribe`: $0.0045 per
+minute of audio by OpenAI's price list of December 2026, and every take is sent, retakes included.
+OpenAI shuts down `gpt-4o-transcribe`, `gpt-4o-mini-transcribe` and `whisper-1` on February 26, 2027 (the
+`gpt-4o-mini-transcribe-2025-03-20` snapshot on January 20). If your config names one of them, the render warns you
+until that day; after it, the render goes on without the quality check and says which line to change.
+
+Another server with the same API can take its place. Its models are its own, `whisper-1` included, and have no end
+date in Folivox. Name the model the server expects; without a `model` line Folivox sends `gpt-4o-transcribe`,
+which works only where the server ignores the name or knows that one:
+
+```toml
+[asr.openai]
+base_url = "http://localhost:8000/v1"
+model = "whisper-1"
+api_key_env = "MY_SERVER_KEY"         # required, any text if the server asks for no key
 ```
 
 **Inference runtime** is a separate, general switch (not a provider): `--runtime auto|pytorch|native`,
