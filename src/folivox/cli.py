@@ -371,7 +371,7 @@ def render(
                                   help="Cloud voice id or name (`folivox tts-voices ENGINE`)."),
     tts_style: str | None = typer.Option(None, "--tts-style", rich_help_panel=P_CLOUD,
                                          show_default="neutral audiobook narration",
-                                         help="Narration note (OpenAI, Gemini; ElevenLabs v3/v4 tag)."),
+                                         help="Narration note (Gemini, OpenAI; ElevenLabs v3/v4 tag)."),
     tts_mode: str = typer.Option("preset", "--tts-mode", rich_help_panel=P_CLOUD,
                                  help="preset | design (describe a voice) | localize | clone (your own voice)."),
     tts_describe: str = typer.Option("", "--tts-describe", rich_help_panel=P_CLOUD,
@@ -446,7 +446,7 @@ def render(
 
         offline.apply(force=True)
     from folivox import config
-    from folivox.pipeline import QA_LEVELS, CostCapReached, RenderOptions
+    from folivox.pipeline import QA_LEVELS, CostCapReached, RenderOptions, engine_gone, spare_kept_render
     from folivox.pipeline import render as run_render
     from folivox.providers import ProviderError
     book = _load(book_path, lang)
@@ -522,7 +522,9 @@ def render(
                                                  "description": description}.items() if v})
     console.print(f"[bold]{book.title}[/] — {book.author or 'unknown author'}; {_lang_name(book.lang)}; "
                   f"estimated audio ≈ {fmt_duration(book.estimated_seconds)}")
-    if cloud:
+    if note := spare_kept_render(opts):
+        console.print(f"[yellow]{note}[/]")
+    if cloud and not engine_gone(tts_name):  # a service that has shut down is sent nothing and bills nothing
         _confirm_cloud(book, opts, yes)
     events = RichEvents(verbose)
     t0 = time.time()
@@ -1070,7 +1072,7 @@ def voices_sample_text(
 
 @app.command("tts-voices", help="List the voices of a cloud reading engine (needs its API key).",
              rich_help_panel="Setup")
-def tts_voices(engine: str = typer.Argument(..., help="elevenlabs, openai, gemini, cartesia or fish."),
+def tts_voices(engine: str = typer.Argument(..., help="elevenlabs, gemini, cartesia or fish."),
                lang: str | None = typer.Option(None, "--lang", help="Only voices for this language (Cartesia)."),
                delete: str | None = typer.Option(None, "--delete", metavar="NAME_OR_ID",
                                                  help="Delete a kept voice from your account and forget it.")):

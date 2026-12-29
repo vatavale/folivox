@@ -12,7 +12,7 @@ rendered are never paid for twice).
 | `elevenlabs` | most natural; 90+ languages (v4), 29 (multilingual v2) | $4.0 (v4, v3, multilingual v2), $2.0 (flash) | 10,000 chars (v3: 5,000) | Free plan: personal, non-commercial only; selling audiobooks needs a paid plan. Audio tags (`[calm]`) on v3/v4. |
 | `cartesia` | clean, fast; 40+ languages | $2.5 (Pro plan credits) | 5,000 chars | Commercial use needs a paid plan; output must not train competing models. Voice cloning from your own recording. |
 | `fish` | Drama 3: directed in plain words; library voices, voice from a description, clone; 80+ languages | ≈ $2.5 English, ≈ $4.7 Russian (Drama 3, unconfirmed list price), $0.8–1.5 (S2) | 3,000 chars (not documented; fragments are 300) | Billed per UTF-8 byte; needs an API balance (free-plan credits do not cover the API). Fish Audio Community License: free below USD 500k revenue, "Built with Fish Audio", no voice imitation without consent. |
-| `openai` | good, simple; 13 voices, style note on `gpt-4o-mini-tts` | $0.9 (`gpt-4o-mini-tts`), $0.8 (`tts-1`), $1.5 (`tts-1-hd`) | 4,096 chars | Cheapest. Disclose that the voice is AI-generated (OpenAI usage policy). |
+| `openai`, **until January 6, 2027** | good, simple; 13 voices, style note on `gpt-4o-mini-tts` | $0.9 (`gpt-4o-mini-tts`), $0.8 (`tts-1`), $1.5 (`tts-1-hd`) | 4,096 chars | OpenAI shuts it down: see [OpenAI voices end](#openai-voices-end-on-january-6-2027). Disclose that the voice is AI-generated (OpenAI usage policy). |
 | `gemini` | natural; 30 voices, style note, voice from a description | $0.8 (`gemini-3.8-flash-tts`) | 4,000 chars | Free tier exists, but Google may then use your text; paid tier does not. Output must not train competing models. |
 
 ¹ List prices seen in October 2026 at 14 characters per second of speech; approximate, check your dashboard.
@@ -30,6 +30,25 @@ book's language, Folivox stops before sending anything and names the provider's 
 knows fewer languages than its models read (no Hungarian or Ukrainian, for example): use a voice as it is there.
 For an ElevenLabs voice sample made from a description, the design model reads the sample text. For a whole
 book it chooses its own preview text, then the selected reading model reads the book.
+
+### OpenAI voices end on January 6, 2027
+
+OpenAI [shuts down](https://developers.openai.com/api/docs/deprecations) all three of its speech models
+(`gpt-4o-mini-tts`, `tts-1`, `tts-1-hd`) on that day. Folivox drops the `openai` reading engine and voice generator
+with them; OpenAI for [markup](markup.md) and for speech recognition is a separate thing and is not affected by this date.
+
+- **No replacement from OpenAI.** It suggests `gpt-realtime-2.1-mini`, a conversation model, and warns that such a
+  model can change the wording even when asked to read the text exactly. An audiobook has to follow the book word for word,
+  so Folivox does not use it. `gpt-audio-1.5` is a chat model too and its audio costs several times more. The closest
+  engine by price, style note and languages is `gemini`.
+- **A book you have started.** Finish it before January 6: run the same command again, finished fragments are not
+  paid for twice. Another engine has another voice and reads the book from the beginning.
+- **After that day** the engine is gone from every list, and a new render with `--tts openai` stops with an explanation. Finished
+  fragments stay on disk, and you can still get them as a file, with no key and nothing sent: repeat the command with
+  `--tts openai` and the same output (add `--mp3` or another cover if you like), or press *Save its finished chapters to a
+  file* in the studio. An unfinished book is written as `<book> (finished chapters)`, so it never replaces another file. A render
+  of the same book with another engine goes to `<book> (<engine>)`, already before that day, and leaves the OpenAI version
+  alone. The file holds the chapters of the last OpenAI run, so make that run the complete one.
 
 ### Fish Audio (Drama 3)
 
@@ -79,10 +98,10 @@ needs no 32 GB Mac and is faster, the local one is free.
   has no phoneme format (stress marks are in the text).
 
 ```bash
-export OPENAI_API_KEY=…                       # or save the key in `folivox ui`; keys: GEMINI/OPENAI/ELEVENLABS/CARTESIA_API_KEY
-# in a container: OPENAI_API_KEY_FILE=/run/secrets/openai_api_key reads it from a file (Docker secret); the plain variable wins if both are set
-folivox tts-voices openai                     # voices with sex and traits (Cartesia/ElevenLabs: ids and names)
-folivox render book.epub --tts openai --tts-voice coral --preview 600            # first step: ~1 minute for a few cents
+export GEMINI_API_KEY=…                       # or save the key in `folivox ui`; keys: GEMINI/ELEVENLABS/CARTESIA/FISH_API_KEY
+# in a container: GEMINI_API_KEY_FILE=/run/secrets/gemini_api_key reads it from a file (Docker secret); the plain variable wins if both are set
+folivox tts-voices gemini                     # voices with sex and traits (Cartesia/ElevenLabs: ids and names)
+folivox render book.epub --tts gemini --tts-voice Kore --preview 600             # first step: ~1 minute for a few cents
 folivox render book.epub --tts elevenlabs --tts-voice Rachel --tts-model auto --max-cost 10 --yes
 folivox render book.epub --tts gemini --tts-mode design --tts-describe "calm warm woman, unhurried" --tts-style "audiobook narration"
 folivox render book.epub --tts cartesia --tts-mode clone --voice my-voice --own-voice   # my-voice = your own catalog voice
@@ -93,7 +112,7 @@ Quality control still works (Whisper QA with retakes), but every retake is bille
 are limited to the provider's request size and sent in a few parallel requests (Retry-After is honoured; see
 [Request limits](#request-limits)).
 Reading speed (`--speed`) and Russian stress marks (`--stress all`) do not apply; the narration style is
-`--tts-style` (OpenAI and Gemini get a neutral audiobook note by default). Audio from commercial APIs is
+`--tts-style` (Gemini and OpenAI get a neutral audiobook note by default). Audio from commercial APIs is
 yours to keep under the provider's terms and is never bundled with Folivox.
 
 ## Request limits

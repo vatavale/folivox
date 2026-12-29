@@ -24,6 +24,16 @@ def _private_log_dir(tmp_path_factory, monkeypatch):
         h.close()
 
 
+@pytest.fixture(autouse=True)
+def _before_openai_speech_ends(monkeypatch):
+    """OpenAI's speech models shut down on January 6, 2027: the tests of that engine run on a day before it."""
+    from datetime import date
+
+    from folivox import providers
+
+    monkeypatch.setattr(providers, "today", lambda: date(2026, 12, 29))
+
+
 class FakeNvml:
     """The NVIDIA driver's NVML library as folivox.nvml calls it (ctypes arguments)."""
 

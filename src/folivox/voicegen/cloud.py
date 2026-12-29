@@ -19,10 +19,12 @@ import urllib.error
 import urllib.request
 from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import date
 from pathlib import Path
 
 import numpy as np
 
+from folivox import providers
 from folivox.providers import ProviderError
 from folivox.voicegen import Job, VoiceGenerator
 
@@ -117,6 +119,9 @@ class CloudGenerator(VoiceGenerator):
     retries = 4
     server_pauses = (3.0, 15.0)  # seconds before the 1st and 2nd re-send after a 5xx
 
+    until: date | None = None  # the day the provider shuts the service down
+    gone_note = ""  # what to tell the user from that day on
+
     models: tuple[dict, ...] = ()  # {"id", "label", "note"}, best first; ids the provider accepts
     style = False  # preset voices accept a free-text style / narration note
     license = "Cloud API output — personal use as a cloning prompt, see the provider's terms"
@@ -125,6 +130,7 @@ class CloudGenerator(VoiceGenerator):
                  api_key: str | None = None, model: str = "auto", **options):
         from folivox.config import api_key as lookup
 
+        self.check_open()
         self.key_env = api_key_env or type(self).key_env
         self.key = api_key or lookup(self.key_env, self.label or self.name)
         self.transport, self._sleep = transport or urllib_transport, sleep
@@ -133,6 +139,17 @@ class CloudGenerator(VoiceGenerator):
         self.requested = model or "auto"  # "auto" = the best model the provider offers, found through its API
         self._auto: str | None = None
         self._speakers: dict[str, tuple[str, str]] | None = None
+
+    # ---- a service that shuts down ---------------------------------------------------------------
+    @classmethod
+    def gone(cls) -> bool:
+        return cls.until is not None and providers.today() >= cls.until
+
+    @classmethod
+    def check_open(cls) -> None:
+        """Raise with an explanation when the provider has shut the service down."""
+        if cls.gone():
+            raise CloudError(cls.gone_note, "bad_request")
 
     # ---- models ----------------------------------------------------------------------------------
     def discover_models(self) -> list[str]:
@@ -386,14 +403,15 @@ def b64(data: str) -> bytes:
         raise CloudError("The provider returned audio that cannot be decoded", "server") from None
 
 
-def cloud_providers() -> dict[str, type[CloudGenerator]]:
-    """Registered cloud generators by name (classes only: no key or network needed)."""
+def cloud_providers(gone: bool = False) -> dict[str, type[CloudGenerator]]:
+    """Registered cloud generators by name (classes only: no key or network needed); ``gone=True`` adds those whose
+    service has shut down."""
     import importlib
 
     from folivox.voicegen import GENERATORS
 
     out = {}
-    for p in GENERATORS.providers():
+    for p in GENERATORS.providers(gone=gone):
         if p.local:
             continue
         module, _, attr = p.target.partition(":")

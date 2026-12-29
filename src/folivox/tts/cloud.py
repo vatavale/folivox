@@ -287,7 +287,7 @@ class CloudTTS(TTSEngine):
 
             if self.model in NO_INSTRUCTIONS:
                 warnings.append(f"{self.model} cannot be told to avoid an English accent; for "
-                                f"{languages.get(lang).name} use gpt-4o-mini-tts")
+                                f"{languages.get(lang).name} use another engine (gemini, elevenlabs)")
             else:
                 note = f"{ACCENT_NOTE.format(language=languages.get(lang).name)} {note}".strip()
         speaker = self.speaker_for(wanted, lang) if mode in ("preset", "localize") else ""
@@ -335,7 +335,7 @@ def decode(wav: bytes, rate: int = 24000) -> np.ndarray:
 def generator_class(provider: str):
     from folivox.voicegen.cloud import cloud_providers
 
-    cls = cloud_providers().get(provider)
+    cls = cloud_providers(gone=True).get(provider)
     if cls is None:
         raise ProviderError(f"No cloud engine {provider!r}")
     return cls

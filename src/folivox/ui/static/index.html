@@ -415,6 +415,7 @@ dialog ul { padding-inline-start:18px; margin:10px 0; } dialog li { margin:6px 0
 </section>
 
 <section id="s-engine" class="disabled"><h2 data-i18n="s3.h">4 · Reading engine</h2>
+  <div class="eng-alt" id="eng-gone" role="status" style="margin:0 0 12px" hidden></div>
   <div class="grid">
     <label class="f"><span data-i18n="s3.who">Who reads the book</span><select id="o-tts"></select></label>
     <label class="f eng-cloud" hidden><span data-i18n="s3.model">Model</span><select id="o-tts_model"></select></label>
@@ -1777,7 +1778,7 @@ function setBook(b, keep, lang) {
   renderChapters(keep);
   if (typeof ENG !== "undefined" && ENG.list.length) engChange(); else if (typeof optionsVisibility === "function") optionsVisibility();
   ["#s-chapters", "#s-engine", "#s-voice", "#s-run"].forEach(s => $(s).classList.remove("disabled"));
-  loadVoices(); loadLangs();
+  loadVoices(); loadLangs(); engKept();
   if (typeof job !== "undefined" && job && job.final && job.book_id !== b.book_id) $("#studio").hidden = true;  // another book's run
   drawAudio();
 }
@@ -2200,7 +2201,7 @@ async function restoreSession() {
     for (const [id, v] of Object.entries(s.options || {})) { const e = document.getElementById(id); if (e) e.value = v; }
   } catch (e) { book = null; log(t("log.restorefail", { msg: e.message }), "warn"); }  // never block the page over it
   finally {
-    restoring = false;
+    restoring = false; if (book) engKept();  // the session may have set another output folder
     if (typeof ENG !== "undefined" && ENG.list.length) {
       if (ENG.cur().name !== ENG.shown) engChange();
       else { optionsVisibility(); if (book) { langHint(); runSummary(); } }  // the saved model may read fewer languages
@@ -2225,7 +2226,8 @@ async function start(kind, sample) {
   if (ENG.cloud() && ENG.cur().voice_modes.includes("clone") && $("#o-tts_mode").value === "clone" && !$("#eng-own").checked) { $("#run-msg").innerHTML = `<span class="err">${t("run.confirmown")}</span>`; return; }
   RUNSECS = sample ? 25 : kind === "preview" ? Math.min(book.chapters.find(c => c.n === chapters[0]).seconds, 600 * book.estimated_seconds / Math.max(1, book.chars)) : book.chapters.filter(c => chapters.includes(c.n)).reduce((a, c) => a + c.seconds, 0); PACE_ENGINE = ENG.cur() ? ENG.cur().name : "cosyvoice3";
   try { attach(await api("/api/jobs", { method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ kind, book_id: book.book_id, voice, chapters, sample_text: sample || undefined, options: options(), acknowledged: ENG.cloud() ? $("#eng-ack").checked : undefined }) })); }
+    body: JSON.stringify({ kind, book_id: book.book_id, voice, chapters, sample_text: sample || undefined, options: options(), acknowledged: ENG.cloud() ? $("#eng-ack").checked : undefined }) }));
+    if (kind === "render" && ENG.gone) { engGoneSeen(); try { localStorage.setItem("folivox.tts", ENG.cur().name); } catch (e) {} } }
   catch (e) { $("#run-msg").innerHTML = `<span class="err">${esc(e.message)}</span>`; }
 }
 async function pickSample() {
@@ -2549,9 +2551,25 @@ const engBlurbShow = (e) => {  // the blurb, and the "also available locally" no
   $("#eng-blurb").innerHTML = engBlurb(e); const a = $("#eng-alt"); a.textContent = e.alt_note || ""; a.hidden = !e.alt_note;
 };
 const engModelOptions = (e) => `<option value="auto">${esc(t("eng.autonew"))}</option>` + e.models.map(m => `<option value="${esc(m.id)}">${esc(m.label)}${e.prices[m.id] != null ? ` (≈ $${dec(e.prices[m.id], 2)}/${t("u.h")})` : ""}${m.note ? " — " + esc(m.note) : ""}</option>`).join("");
+const engGoneSeen = () => { ENG.gone = null; setTimeout(engGone); };  // the user has chosen another engine
+async function engKept() {  // chapters of this book finished with an engine that has shut down can still be saved
+  const id = book && book.book_id; ENG.kept = null;
+  try { const r = await api(`/api/books/${id}/kept?output_dir=${encodeURIComponent($("#o-output_dir").value)}`); if (book && book.book_id === id) ENG.kept = r.kept; } catch (e) { /* no offer */ }
+  engGone();
+}
+const engGone = () => {
+  const e = ENG.kept || ENG.gone, cur = ENG.cur(); $("#eng-gone").hidden = !e || !cur; if (!e || !cur) return;
+  $("#eng-gone").innerHTML = `${esc(t("eng.gone", { label: e.label, engine: engText(cur, "label") }))}${ENG.kept ? `<div style="margin-top:8px"><button type="button" class="chip" id="eng-gone-save">${esc(t("eng.gonesave"))}</button> <span class="err" id="eng-gone-msg"></span></div>` : ""}`;
+  if (ENG.kept) $("#eng-gone-save").onclick = async () => {  // the server writes them from the book's journal: nothing is read again
+    $("#eng-gone-msg").textContent = "";
+    try { attach(await api("/api/jobs", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ kind: "render", book_id: book.book_id, options: { mp3: $("#o-mp3").value === "1", output_dir: $("#o-output_dir").value, tts: ENG.kept.name } }) })); }
+    catch (e) { $("#eng-gone-msg").textContent = e.message; }
+  };
+};
 function engRelabel() {  // after a UI language switch: same selections, new labels
   const e = ENG.cur(); if (!e) return; const keep = $("#o-tts").value;
   $("#o-tts").innerHTML = engTtsOptions(ENG.list); $("#o-tts").value = keep; vmodeSync();
+  engGone();
   $("#o-takes").parentElement.title = e.cloud ? t("eng.retakebilled") : ""; engBlurbShow(e);
   if (e.cloud) { const m = $("#o-tts_model").value; $("#o-tts_model").innerHTML = engModelOptions(e); $("#o-tts_model").value = m; engMode(); engSaved(); if (ENG.vlist) engRenderVoices(); else engVoices(); renderEst(); }
   runSummary();
@@ -2655,6 +2673,10 @@ async function engLoad() {
     $("#o-tts").innerHTML = engTtsOptions(r.engines);
     $("#o-tts").value = r.engines.some(e => e.name === saved) ? saved : r.engines.some(e => e.name === pref) ? pref : "cosyvoice3";
     engChange();
+    // the engine used before (here, or in the config) has shut down: say why another one is selected now
+    const gone = (r.gone || []).find(e => e.name === saved) || (!saved && (r.gone || []).find(e => e.name === pref));
+    if (gone) { ENG.gone = gone; engGone();
+      try { localStorage.setItem("folivox.tts", gone.name); } catch (e) {} }  // shown again until the user picks an engine
   } catch (e) { /* the page still works with the local engine */ }
 }
 async function engKeysChanged() {  // an API key was saved or removed in the settings: the open engine panel must notice
@@ -2686,7 +2708,7 @@ function engChange() {
   vmodeSync();
   const e = ENG.cur(); if (!e) return; ENG.shown = e.name;
   if (e.cloud) $("#o-tts_model").innerHTML = engModelOptions(e);
-  try { localStorage.setItem("folivox.tts", e.name); } catch (x) {}
+  if (!ENG.gone) try { localStorage.setItem("folivox.tts", e.name); } catch (x) {}
   document.querySelectorAll(".eng-cloud").forEach(el => el.hidden = !e.cloud);
   $("#v-local").hidden = false;
   $("#eng-ack").checked = false; ENG.vlang = undefined; ENG.sel = null; $("#vc-saved").hidden = true;
@@ -2886,9 +2908,9 @@ function runSummary() {
 function useEngine(name) { $("#o-tts").value = name; $("#o-tts").onchange(); }
 $("#run-sum").addEventListener("click", (ev) => { const b = ev.target.closest("[data-eng]"); if (b) useEngine(b.dataset.eng); });
 ["#o-qa", "#o-mp3", "#o-output_dir", "#eng-ack", "#o-tts_voice", "#o-tts_mode"].forEach(i => { $(i).addEventListener("change", () => { renderEst(); runSummary(); }); });
-$("#o-output_dir").addEventListener("input", runSummary);
+$("#o-output_dir").addEventListener("input", runSummary); $("#o-output_dir").addEventListener("change", () => { if (book) engKept(); });
 api("/api/settings").then(s => { if (s.output_dir) { $("#o-output_dir").placeholder = s.output_dir; runSummary(); } }).catch(() => {});
-$("#o-tts").onchange = () => { engChange(); addRules(); if (av) showSample(); }; 
+$("#o-tts").onchange = () => { engGoneSeen(); engChange(); addRules(); if (av) showSample(); }; 
 ["#o-tts_model", "#o-takes", "#o-qa"].forEach(i => $(i).addEventListener("change", engEstimate));
 $("#o-tts_model").addEventListener("change", () => { const e = ENG.cur(); if (e && e.cloud) engBlurbShow(e); maxFragmentHint(); langHint(); });
 document.addEventListener("change", (ev) => { if (ev.target.closest && ev.target.closest("#chapters, .chap, #chlist")) engEstimate(); });

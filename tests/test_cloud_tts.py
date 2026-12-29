@@ -320,7 +320,7 @@ def test_openai_tts1_cannot_fix_the_accent_and_says_so():
     gen = OpenAIVoice(api_key="k", transport=Fake(ok(wav_bytes())), sleep=lambda s: None, model="tts-1")
     eng = CloudTTS("openai", generator=gen)
     v = eng.make_voice("coral", None, "ru")
-    assert v.warnings and "gpt-4o-mini-tts" in v.warnings[0] and "accent" not in v.style
+    assert v.warnings and "gemini" in v.warnings[0] and "gpt-4o" not in v.warnings[0] and "accent" not in v.style
     assert not eng.make_voice("coral", None, "en").warnings
 
 

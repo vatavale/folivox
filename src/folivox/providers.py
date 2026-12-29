@@ -15,6 +15,7 @@ from __future__ import annotations
 import importlib
 from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import date, datetime, timedelta, timezone
 from typing import Any, Generic, TypeVar
 
 T = TypeVar("T")
@@ -24,6 +25,18 @@ class ProviderError(RuntimeError):
     """A provider is unknown, not installed or misconfigured."""
 
 
+# OpenAI shuts down gpt-4o-mini-tts, tts-1 and tts-1-hd, the only models of its /audio/speech endpoint, on this day
+# (developers.openai.com/api/docs/deprecations). Its suggested replacement, a Realtime conversation model, may change
+# the wording of the text, so Folivox has no OpenAI voices from then on.
+OPENAI_SPEECH_END = date(2027, 1, 6)
+
+
+def today() -> date:
+    """The date in the last time zone to reach it: a service that ends "on January 6" is not written off while it is
+    still January 5 where the provider is."""
+    return datetime.now(timezone(timedelta(hours=-12))).date()
+
+
 @dataclass
 class Provider:
     name: str
@@ -31,6 +44,11 @@ class Provider:
     description: str = ""
     local: bool = True  # False → sends data to a remote API (needs the user's own key)
     needs: str = ""  # install hint / required env var
+    until: date | None = None  # the day the service shuts down: not listed from then on
+
+    @property
+    def gone(self) -> bool:
+        return self.until is not None and today() >= self.until
 
 
 class Registry(Generic[T]):
@@ -39,25 +57,26 @@ class Registry(Generic[T]):
         self._items: dict[str, Provider] = {}
 
     def register(self, name: str, target: str | Callable[..., T], description: str = "", *, local: bool = True,
-                 needs: str = "") -> None:
+                 needs: str = "", until: date | None = None) -> None:
         if callable(target):
             fn = target
             target = f"{fn.__module__}:{fn.__qualname__}"
-        self._items[name] = Provider(name, target, description, local, needs)
+        self._items[name] = Provider(name, target, description, local, needs, until)
 
     def names(self) -> list[str]:
-        _load_plugins()
-        return list(self._items)
+        return [p.name for p in self.providers()]
 
-    def providers(self) -> list[Provider]:
+    def providers(self, gone: bool = False) -> list[Provider]:
+        """What can be used today; ``gone=True`` adds the services that have shut down. :meth:`get` finds those
+        too, so that naming one gives an explanation and its finished chapters can still be written to a file."""
         _load_plugins()
-        return list(self._items.values())
+        return [p for p in self._items.values() if gone or not p.gone]
 
     def get(self, name: str | None) -> Provider:
         _load_plugins()
         name = name or self.default
         if name not in self._items:
-            raise ProviderError(f"Unknown {self.kind} provider {name!r}; available: {', '.join(self._items)}")
+            raise ProviderError(f"Unknown {self.kind} provider {name!r}; available: {', '.join(self.names())}")
         return self._items[name]
 
     def create(self, name: str | None = None, **kwargs: Any) -> T:

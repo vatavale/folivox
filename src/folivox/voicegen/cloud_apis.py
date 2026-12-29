@@ -12,6 +12,7 @@ import urllib.parse
 import uuid
 from pathlib import Path
 
+from folivox.providers import OPENAI_SPEECH_END
 from folivox.voicegen import Job
 from folivox.voicegen.cloud import (
     CloudError,
@@ -203,7 +204,10 @@ class Gemini(CloudGenerator):
 
 
 class OpenAIVoice(CloudGenerator):
-    """OpenAI ``/audio/speech``. ``gpt-4o-mini-tts`` follows free-text instructions (tone, pace, accent)."""
+    """OpenAI ``/audio/speech``. ``gpt-4o-mini-tts`` follows free-text instructions (tone, pace, accent).
+
+    Every model here shuts down on ``until``. There is no successor for reading a book: OpenAI points to its Realtime
+    models and says they can change the wording even when asked to read the text exactly."""
 
     name, label, modes, languages = "openai", "OpenAI", ("preset",), LANGS
     style = True
@@ -212,8 +216,14 @@ class OpenAIVoice(CloudGenerator):
         'No voice-from-description. Simple, reliable and cheap.'
     )
     key_env = "OPENAI_API_KEY"
-    price_note = ("gpt-4o-mini-tts: roughly $0.015 per minute of audio (billed in tokens); tts-1: $15 per million "
-                  "characters; tts-1-hd: $30.")
+    until = OPENAI_SPEECH_END
+    alt_note = "OpenAI shuts these voices down on January 6, 2027. Finish the book before then."
+    gone_note = ("OpenAI shut down its speech models (gpt-4o-mini-tts, tts-1, tts-1-hd) on January 6, 2027. Use "
+                 "another engine: gemini, elevenlabs, cartesia or fish online, or a local one (see "
+                 "`folivox providers`).")
+    price_note = ("OpenAI shuts these models down on January 6, 2027: finish the book before then. "
+                  "gpt-4o-mini-tts: roughly $0.015 per minute of audio (billed in tokens); tts-1: $15 per "
+                  "million characters; tts-1-hd: $30.")
     terms_url = "https://openai.com/policies/terms-of-use"
     docs_url = "https://developers.openai.com/api/docs/guides/text-to-speech"
     max_chars = 4096
@@ -235,6 +245,12 @@ class OpenAIVoice(CloudGenerator):
     def discover_models(self):
         data = self.call("GET", f"{self.base_url}/models").json()
         return [m["id"] for m in data.get("data", []) if re.fullmatch(r"gpt-[a-z0-9.\-]*tts", m["id"])]
+
+    def map_error(self, resp):
+        # a render that was running when the service ended: OpenAI's own refusal, explained
+        if self.gone() and 400 <= resp.status < 500 and resp.status not in (401, 429):
+            return CloudError(self.gone_note, "bad_request")
+        return super().map_error(resp)
 
     @classmethod
     def rank(cls, model_id):
