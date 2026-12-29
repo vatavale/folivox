@@ -206,3 +206,14 @@ def test_the_log_line_names_the_stages_that_took_time():
                         "rtf": 0.1883, "stages": {"model_load": 5.2, "synth": 257.0, "qa": 30.1, "post": 0.01}})
     assert line == ("wall 338.0 s · spawn 3.1 · model 5.2 · synth 257.0 · qa 30.1 · idle 2.3 · "
                     "129 fragments, 131 takes · RTF 0.188")
+
+
+@needs_ffmpeg
+def test_a_render_shows_the_recognisers_notice(setup):
+    opts, listener = setup
+    listener.notice = "OpenAI shuts down the speech recognition model whisper-1"
+    warnings = []
+    watch = Watch(listener)
+    watch.warning = warnings.append
+    render(book(), opts, watch)
+    assert warnings.count(listener.notice) == 1
