@@ -3,7 +3,7 @@ import json
 from pathlib import Path
 
 import pytest
-from test_cloud import Fake, make, ok, wav_bytes
+from test_cloud import Fake, job, make, ok, wav_bytes
 
 from folivox.journal import Journal
 from folivox.pipeline import CostCapReached, Events, RenderOptions, plan, render, synthesize_pending
@@ -13,7 +13,7 @@ from folivox.tts import ENGINES
 from folivox.tts.cloud import CloudTTS, CloudVoice
 from folivox.tts.cost import book_chars, estimate
 from folivox.voicegen.cloud import CloudError, Response
-from folivox.voicegen.cloud_apis import ElevenLabs, Gemini
+from folivox.voicegen.cloud_apis import Cartesia, ElevenLabs, Gemini
 
 SENTENCE = "The morning was calm and the lake was quiet. "
 
@@ -86,6 +86,45 @@ def test_slovenian_rejected_when_auto_discovers_flash_lite():
         eng.make_voice(lang="sl")
     assert "sl" not in eng.languages
     assert [call["method"] for call in fake.calls] == ["GET"]
+
+
+@pytest.mark.parametrize("cls,model,reads,refuses", [
+    (ElevenLabs, "eleven_v3", "sl", "eu"), (ElevenLabs, "eleven_v4", "eu", "br"),
+    (ElevenLabs, "eleven_multilingual_v2", "nl", "hu"), (ElevenLabs, "eleven_flash_v2_5", "hu", "sl"),
+    (Cartesia, "sonic-3.6", "ur", "sl"), (Cartesia, "sonic-3.5", "nl", "ur"), (Cartesia, "sonic-3", "uk", "lt"),
+])
+def test_languages_follow_the_model(cls, model, reads, refuses):
+    fake = Fake()
+    eng = CloudTTS(cls.name, generator=make(cls, fake, model=model))
+    assert eng.make_voice(lang=reads).model == model
+    with pytest.raises(CloudError, match=f"{model} does not list '{refuses}'"):
+        eng.make_voice(lang=refuses)
+    assert not fake.calls
+
+
+def test_refusal_names_the_models_that_read_the_language():
+    with pytest.raises(CloudError, match="models that do: gemini-3.8-flash-tts;"):
+        make(Gemini, Fake(), model="gemini-3.8-flash-lite-tts").check_lang("sl")
+
+
+def test_every_listed_language_is_known_to_folivox():
+    from folivox import lang
+
+    for cls in (Gemini, ElevenLabs, Cartesia):
+        for langs in cls.model_languages.values():
+            assert len(langs) == len(set(langs)) and all(lang.get(c).code == c for c in langs)
+
+
+def test_cartesia_gets_its_own_norwegian_code(tmp_path):
+    fake = Fake(ok(b"\0" * 4800))
+    make(Cartesia, fake, model="sonic-3.6").synth(job(tmp_path, speaker="v", lang="nb"))
+    assert fake.calls[0]["json"]["language"] == "no"
+
+
+def test_cartesia_localize_unknown_accent_points_to_preset():
+    eng = CloudTTS("cartesia", generator=make(Cartesia, Fake(ok({"accents": []})), model="sonic-3.6"))
+    with pytest.raises(CloudError, match="mode preset"):
+        eng.make_voice("6ccbfb76-1fc6-48f7-b71d-91ac6298247b", lang="hu", mode="localize")
 
 
 def test_request_is_built_from_voice_and_style():

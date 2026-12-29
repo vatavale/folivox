@@ -2704,7 +2704,7 @@ function engChange() {
   $("#eng-terms").href = e.terms_url || "#"; $("#o-tts_mode").parentElement.hidden = e.voice_modes.length < 2;
   $("#o-tts_style").parentElement.hidden = !e.style;
   // voices of non-English books sound right only after adaptation to the language: prefer it where offered
-  if (e.voice_modes.includes("localize") && book && book.lang && book.lang !== "en") $("#o-tts_mode").value = "localize";
+  if (e.voice_modes.includes("localize") && book && book.lang && book.lang !== "en" && (e.localize_languages || []).includes(book.lang)) $("#o-tts_mode").value = "localize";
   engMode(); engVoices(); engSaved(); engEstimate();
 }
 const MODE_UI = new Proxy({}, { get: (_, m) => ["preset", "design", "localize", "clone"].includes(m) ? [t(`mode.${m}.h`), t(`mode.${m}.s`)] : undefined });

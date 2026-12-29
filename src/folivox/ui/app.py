@@ -1771,9 +1771,10 @@ def create_app(token: str | None = None, port: int | None = None, data_dir: Path
         model = str(body.get("model") or "auto").strip()
         if not re.fullmatch(r"[\w.\-]{1,80}", model):
             raise ApiError("Bad model name")
-        supported = (design_languages(cls) if mode == "design" else None) or cls.languages_for(model)
+        designed = design_languages(cls) if mode == "design" else None
+        supported = designed or cls.languages_for(model)
         if lang not in supported:
-            raise ApiError(f"{cls.label} does not list {lang!r}; supported: {', '.join(supported)}")
+            raise ApiError(cls.unlisted(lang, supported, "" if designed else model))
         texts = [" ".join(str(t).split()) for t in (body.get("texts") or [])]
         texts = [t for t in texts if t]
         if not 1 <= len(texts) <= 5:

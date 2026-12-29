@@ -24,8 +24,10 @@ for the whole run, so every fragment sounds the same. Tick *Keep this voice* in 
 every later book (`--tts-voice "Calm narrator"`, `folivox tts-voices gemini`, delete with `--delete`); otherwise it
 is deleted when the book is finished. A kept voice uses a slot of your provider plan.
 
-Like Fish Audio, Gemini and ElevenLabs can read [languages without text rules](how-it-works.md#languages-without-rules).
-The model matters: Gemini 3.8 Flash TTS and Eleven v3 and v4 read Slovenian, but Flash-Lite does not.
+Like Fish Audio, Gemini, ElevenLabs and Cartesia can read [languages without text rules](how-it-works.md#languages-without-rules).
+The model matters: Gemini 3.8 Flash TTS and Eleven v3 and v4 read Slovenian, but Flash-Lite, Eleven Multilingual v2, Flash v2.5 and Cartesia do not. When a model does not list the
+book's language, Folivox stops before sending anything and names the provider's models that do. Cartesia *localize*
+knows fewer languages than its models read (no Hungarian or Ukrainian, for example): use a voice as it is there.
 For an ElevenLabs voice sample made from a description, the design model reads the sample text. For a whole
 book it chooses its own preview text, then the selected reading model reads the book.
 

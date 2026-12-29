@@ -277,13 +277,17 @@ class ElevenLabs(CloudGenerator):
     """ElevenLabs: preset voices via text-to-speech, Voice Design previews from a text description."""
 
     name, label, modes, languages = "elevenlabs", "ElevenLabs", ("preset", "design"), LANGS
-    # https://elevenlabs.io/docs/help-center/other/what-languages-do-you-support (2026-12-26).
-    _V3 = LANGS + tuple("af ar as az be bg bn bs ca cs cy da el et eu fa fi ga gl gu he hi hr hu hy id is jv ka "
-                        "kk kn lb lt lv mi mk ml mn mr ms mt my ne nl no pa pl ps pt ro sd sk sl sr sv sw ta te "
+    # Folivox codes in https://elevenlabs.io/docs/overview/models (2026-12-29). "nb" is their "no": a Norwegian book
+    # is usually marked nb, and the language is not sent, so the code itself does not matter.
+    _V2 = LANGS + tuple("ar bg cs da el fi hi hr id ms nl pl pt ro sk sv ta tl tr uk".split())
+    _V3 = LANGS + tuple("af ar as az be bg bn bs ca cs cy da el et fa fi ga gl gu he hi hr hu hy id is jv ka "
+                        "kk kn lb lt lv mi mk ml mn mr ms mt my nb ne nl no pa pl ps pt ro sd sk sl sr sv sw ta te "
                         "th tl tr uk ur uz vi yo".split())
     model_languages = {
         "eleven_v3": _V3,
-        "eleven_v4": _V3 + ("am", "bo", "km", "lo", "si", "sn"),
+        "eleven_v4": _V3 + ("am", "bo", "eu", "km", "lo", "si", "sn"),
+        "eleven_multilingual_v2": _V2,
+        "eleven_flash_v2_5": _V2 + ("hu", "nb", "no", "vi"),
     }
     style = True  # eleven_v3 / eleven_v4 read audio tags such as "[calm]" as direction, not as words
     blurb = (
@@ -311,7 +315,7 @@ class ElevenLabs(CloudGenerator):
 
     @classmethod
     def design_languages(cls, model: str) -> tuple[str, ...]:
-        return cls._V3 if model == "eleven_ttv_v3" else cls.languages
+        return {"eleven_ttv_v3": cls._V3, "eleven_multilingual_ttv_v2": cls._V2}.get(model, cls.languages)
 
     def __init__(self, design_model: str = DESIGN_MODELS[0], **kw):
         super().__init__(**kw)
@@ -453,6 +457,14 @@ class Cartesia(CloudGenerator):
     copies one of your own voices from a sample. The API has no text-based voice design."""
 
     name, label, languages = "cartesia", "Cartesia", LANGS
+    # Folivox codes in https://docs.cartesia.ai/build-with-cartesia/tts-models/latest and /older-models (2026-12-29)
+    _SONIC = LANGS + tuple("ar bg bn cs da el fi gu he hi hr hu id ka kn ml mr ms nb nl no pa pl pt ro sk sv ta te "
+                           "th tl tr uk vi".split())
+    model_languages = {"sonic-3.6": _SONIC + ("ur",), "sonic-latest": _SONIC + ("ur",), "sonic-3.5": _SONIC,
+                       "sonic-3": _SONIC}
+    # accents of https://docs.cartesia.ai/api-reference/voices/localize: fewer than the models read
+    localize_languages = LANGS + tuple("ar bg cs da gu he hi id kn ml mr nb nl no pa pl pt sk sv ta te th tl tr "
+                                       "ur".split())
     modes = ("preset", "localize", "clone")
     mode_labels = {"preset": "Pick a voice", "localize": "Same voice, native accent of the language",
                    "clone": "Clone one of my voices"}
@@ -485,7 +497,13 @@ class Cartesia(CloudGenerator):
         n = chars * takes + (225 if mode == "localize" else 0)
         return {"chars": n, "usd": round(n * 5 / 100000, 3), "note": cls.price_note}
 
+    @staticmethod
+    def code(lang: str) -> str:
+        """The provider's own code: it knows Norwegian only as "no"."""
+        return "no" if lang == "nb" else lang
+
     def speakers(self, lang=None):
+        lang = self.code(lang) if lang else lang
         key = lang or ""
         cache = self.__dict__.setdefault("_by_lang", {})
         if key not in cache:
@@ -510,10 +528,11 @@ class Cartesia(CloudGenerator):
 
     def accent_for(self, lang: str) -> str:
         accents = self.call("GET", f"{self.BASE}/accents?is_localizable=true").json().get("accents", [])
-        mine = [a for a in accents if a.get("language") == lang]
+        mine = [a for a in accents if a.get("language") == self.code(lang)]
         mine.sort(key=lambda a: not a.get("is_locale_default"))
         if not mine:
-            raise CloudError(f"Cartesia cannot localize a voice to {lang!r}", "bad_request")
+            raise CloudError(f"Cartesia cannot localize a voice to {lang!r}; use a voice as it is (mode preset)",
+                             "bad_request")
         return mine[0]["id"]
 
     def setup_voices(self, jobs):
@@ -548,7 +567,8 @@ class Cartesia(CloudGenerator):
             head += f'; filename="{filename}"\r\nContent-Type: audio/wav' if filename else ""
             return (head + "\r\n\r\n").encode() + (value if isinstance(value, bytes) else value.encode()) + b"\r\n"
 
-        body = part("clip", file_as_wav(clip), "voice.wav") + part("name", name) + part("language", lang)
+        body = part("clip", file_as_wav(clip), "voice.wav") + part("name", name)
+        body += part("language", self.code(lang))
         body += f"--{boundary}--\r\n".encode()
         headers = {**self.headers(), "Content-Type": f"multipart/form-data; boundary={boundary}"}
         resp = self.transport("POST", f"{self.BASE}/voices/clone", headers, body, 120)
@@ -564,7 +584,7 @@ class Cartesia(CloudGenerator):
         if not job.speaker:
             raise CloudError("Cartesia: pick a voice (a voice id)", "bad_request")
         payload = {"model_id": self.model, "transcript": job.text, "voice": {"id": job.speaker},
-                   "language": job.lang,
+                   "language": self.code(job.lang),
                    "output_format": {"container": "wav", "encoding": "pcm_s16le", "sample_rate": 24000}}
         return audio(self.call("POST", f"{self.BASE}/tts/bytes", payload).body, self.label)
 

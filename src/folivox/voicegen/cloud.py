@@ -176,6 +176,7 @@ class CloudGenerator(VoiceGenerator):
     def capabilities(cls) -> dict:
         return {"name": cls.name, "label": cls.label or cls.name, "modes": list(cls.modes),
                 "model_languages": cls.model_languages,
+                "localize_languages": list(getattr(cls, "localize_languages", ())),
                 "languages": list(cls.languages), "key_env": cls.key_env, "price_note": cls.price_note,
                 "terms_url": cls.terms_url, "docs_url": cls.docs_url, "commercial": cls.commercial,
                 "max_chars": cls.max_chars, "model_max_chars": dict(getattr(cls, "LIMITS", None) or {}),
@@ -283,11 +284,19 @@ class CloudGenerator(VoiceGenerator):
                              f"{self.max_chars}", "bad_request")
 
     def check_lang(self, lang: str, languages: tuple[str, ...] | None = None) -> None:
+        given = languages is not None  # the caller checks another model (voice design), not the reading one
         if languages is None:
             languages = self.spoken_languages
         if lang not in languages:
-            raise CloudError(f"{self.label or self.name} does not list {lang!r}; supported: "
-                             f"{', '.join(languages)}", "bad_request")
+            raise CloudError(self.unlisted(lang, languages, "" if given else self.model), "bad_request")
+
+    @classmethod
+    def unlisted(cls, lang: str, languages: tuple[str, ...], model: str = "") -> str:
+        """Why ``lang`` is refused: names the model, and the provider's models that do read the language."""
+        who = " ".join(x for x in (cls.label or cls.name, model if model != "auto" else "") if x)
+        others = [m["id"] for m in cls.models if model and lang in cls.languages_for(m["id"])]
+        hint = f"; models that do: {', '.join(others)}" if others else ""
+        return f"{who} does not list {lang!r}{hint}; supported: {', '.join(languages)}"
 
     # ---- generation ------------------------------------------------------------------------------
     def synth(self, job: Job) -> bytes:
