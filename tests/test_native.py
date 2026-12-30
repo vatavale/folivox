@@ -1013,3 +1013,25 @@ def test_the_studio_health_check_fails_while_the_named_server_has_no_backend(tmp
     assert "FOLIVOX_NATIVE_BACKEND" in capsys.readouterr().err  # said once, at startup
     monkeypatch.setenv(ns.BACKEND_ENV, "cuda")
     assert TestClient(create_app(data_dir=tmp_path / "b")).get("/healthz").json() == {"ok": True}
+
+
+@pytest.mark.parametrize(("mode", "seed", "count", "error"), [
+    ("empty_tokens", 9, 2, None),
+    ("empty_tokens", 5, 6, None),
+    ("empty_tokens", 4, 6, "requires generated speech tokens"),
+    ("server_error", 9, 1, "unrelated failure"),
+])
+def test_cosyvoice_empty_tokens(fake_engine, monkeypatch, mode, seed, count, error):
+    voice, requests = fake_engine
+    monkeypatch.setenv("FAKE_MODE", mode)
+    eng = native.NativeCosyVoiceEngine()
+    try:
+        if error:
+            with pytest.raises(ns.NativeError, match=error):
+                eng.synthesize("Ah.", voice, seed=seed)
+        else:
+            assert len(eng.synthesize("Ah.", voice, seed=seed).audio) > 0
+        assert [r["seed"] for r in requests()] == list(range(seed, seed + count))
+        assert len({r["pid"] for r in requests()}) == 1
+    finally:
+        eng.close()
