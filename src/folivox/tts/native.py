@@ -41,6 +41,10 @@ WEIGHT_TYPES = {"native": "native", "f32": "F32", "f16": "F16", "bf16": "BF16", 
 FISH_TEXT_CHUNK = 600  # code points the server may give one Fish S2 generation; Fish fragments are never longer
 
 
+class _NoSpeechTokens(NativeError):
+    """CosyVoice stopped generating before emitting any speech tokens."""
+
+
 class ServerGone(NativeError):
     """The server process is not reachable (crashed or killed)."""
 
@@ -224,8 +228,12 @@ class Server:
                 with urllib.request.urlopen(req, timeout=timeout or None) as r:  # noqa: S310 (loopback)
                     data, ctype = r.read(), r.headers.get("Content-Type", "")
             except urllib.error.HTTPError as e:
-                raise NativeError(f"The native engine refused the request ({e.code}): "
-                                  f"{e.read()[:400].decode('utf-8', 'replace')}") from None
+                detail = e.read(400).decode("utf-8", "replace")
+                message = f"The native engine refused the request ({e.code}): {detail}"
+                if (self.spec.family == "cosyvoice3" and e.code == 500
+                        and "CosyVoice3 flow requires generated speech tokens" in detail):
+                    raise _NoSpeechTokens(message) from None
+                raise NativeError(message) from None
             except TimeoutError:
                 if self.lent_pid is not None:  # stuck: killed as our own would be; the lender starts a fresh one
                     with contextlib.suppress(OSError):
@@ -418,13 +426,22 @@ class NativeReader(TTSEngine):
         ref = self.prepare_voice(voice)
         timeout = synth_timeout(len(text))
         t0 = time.time()
-        for attempt in (0, 1):
+        restarted = False
+        retries = 0
+        while True:
             try:
                 made = self._server.speech(text, ref, voice.transcript, seed, timeout)
                 break
-            except ServerGone:
-                if attempt:
+            except _NoSpeechTokens:
+                # Resuming repeats the same seed. Try nearby seeds before giving up on this take.
+                if retries >= 5:
                     raise
+                retries += 1
+                seed = (seed + 1) & 0xFFFFFFFF
+            except ServerGone:
+                if restarted:
+                    raise
+                restarted = True
                 with self._server.lock:  # one restart per fragment, then the error reaches the caller
                     if not self._server.alive():
                         self._server.start()
