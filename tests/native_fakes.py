@@ -2,7 +2,8 @@
 
 Serves ``/health``, ``/v1/models`` and ``/v1/audio/speech`` (a sine tone, 0.05 s per character). Behaviour through
 environment variables: FAKE_LOG (file that gets one JSON line per request, with the server's pid and port),
-FAKE_MODE = ok | crash_once | hang | error, FAKE_MARK (a file that remembers that the crash already happened),
+FAKE_MODE = ok | crash_once | hang | error | empty_tokens | server_error,
+FAKE_MARK (a file that remembers that the crash already happened),
 FAKE_TERM_MARK (a file written when the server gets SIGTERM, which audio.cpp handles as a graceful stop),
 FAKE_CONFIG_LOG (file that gets the server's config, one JSON line per start).
 """
@@ -59,6 +60,10 @@ class H(BaseHTTPRequestHandler):
             import time
 
             time.sleep(60)
+        if mode == "empty_tokens" and body["seed"] < 10:
+            return self._send(500, b'{"error":{"message":"CosyVoice3 flow requires generated speech tokens"}}')
+        if mode == "server_error":
+            return self._send(500, b'{"error":{"message":"unrelated failure"}}')
         if mode == "error":
             return self._send(400, b'{"error":"bad reference"}')
         self._send(200, tone(len(body["input"]) * 0.05), "audio/wav")
